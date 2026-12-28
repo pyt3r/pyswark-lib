@@ -1,0 +1,100 @@
+# Stable release. A push to master, or a manual run, builds the wheel.
+# People set MAJOR.MINOR in pyswark-package/pyproject.toml with patch 0.
+# scripts/stage.py stamps MAJOR.MINOR.<UTC stamp> on a copy and leaves the checkout alone.
+#
+# Nothing is published unless the run is on master and the repository variable
+# PUBLIC_RELEASE is 'true'. Every other run builds the wheel and then stops.
+#
+# Environments:
+#   pypi    PyPI trusted publishing. No secret.
+
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      stamp: ${{ steps.plan.outputs.stamp }}
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          PUBLIC_RELEASE: ${{ vars.PUBLIC_RELEASE }}
+        run: |
+          stamp="$(date -u +%Y%m%d%H%M%S)"
+          version="$(python3 scripts/stage.py pyswark-package "$stamp")"
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/master ]; then
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+              echo "This commit is not on master."
+              exit 1
+            fi
+            if [ "$PUBLIC_RELEASE" = true ]; then
+              publish=true
+            fi
+          fi
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Version $version. Publish: $publish." >> "$GITHUB_STEP_SUMMARY"
+
+  ci:
+    needs: plan
+    uses: ./.github/workflows/ci.yml
+
+  dist:
+    needs: [plan, ci]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - run: python3 scripts/stage.py pyswark-package "${{ needs.plan.outputs.stamp }}"
+      - run: uv build --out-dir dist build/stage/pyswark-package
+      - name: Install the wheel in a clean environment
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/clean"
+          uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl
+          "$RUNNER_TEMP/clean/bin/python" -c "import pyswark; print(pyswark.__version__)"
+          "$RUNNER_TEMP/clean/bin/pyswark-entry-point"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  pypi:
+    needs: [plan, dist]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pyswark/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          skip-existing: true

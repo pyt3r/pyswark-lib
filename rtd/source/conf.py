@@ -13,12 +13,13 @@
 
 import os
 import sys
-from io import open
-import yaml
-import sphinx_rtd_theme
+import tomllib
+
 here = os.path.abspath(os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(here, '..', '..'))
-meta = yaml.safe_load(open(os.path.join(here, '..', '..', 'conda-recipe', 'meta.yaml'), 'rb'))
+package_root = os.path.abspath(os.path.join(here, "..", "..", "pyswark-package"))
+sys.path.insert(0, os.path.join(package_root, "src"))
+with open(os.path.join(package_root, "pyproject.toml"), "rb") as project_file:
+    project_meta = tomllib.load(project_file)["project"]
 
 
 # -- Master document --------------------------------------------------------------
@@ -26,10 +27,10 @@ master_doc = 'index'
 
 
 # -- Project information -----------------------------------------------------
-author = meta['about']['author']
-project = meta['package']['name']
+author = project_meta["authors"][0]["name"]
+project = project_meta["name"]
 copyright = f'2024, {author}'
-release = str(meta['package']['version'])
+release = str(project_meta["version"])
 
 
 # -- General configuration ---------------------------------------------------

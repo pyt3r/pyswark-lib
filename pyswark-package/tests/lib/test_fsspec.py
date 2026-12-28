@@ -10,7 +10,7 @@ class FsTests( unittest.TestCase ):
     def test_python_fs(self):
         fs = fsspec.filesystem("python")
 
-        path = "pyswark.tests.unittests.lib.test_fsspec.PYTHON_DATA"
+        path = "lib.test_fsspec.PYTHON_DATA"
         with fs.open( path ) as f:
             pythonData = f.locate()
 
