@@ -56,9 +56,10 @@ class TypeCheck:
     @staticmethod
     def importType( klass ):
         from pyswark.core.io import api
-        
+
+
         if isinstance( klass, str ):
-            with api.verbosity('WARNING'):
+            with api.verbosity( 'WARNING' ):
                 return api.read( klass, datahandler='python' )
         klass = klass if isinstance( klass, type ) else type( klass )
         return klass

@@ -1,7 +1,7 @@
 from pyswark.core.io import base
 
 
-class Python(base.AbstractDataHandler):
+class Python( base.AbstractDataHandler ):
     MODE_R = 'rb'
 
     def __init__( self, uri ):

@@ -1,18 +1,24 @@
-import logging
 from contextlib import contextmanager
+import logging
+import threading
 
-logger = logging.getLogger('pyswark')
-logger.setLevel(logging.DEBUG)
+
+logger = logging.getLogger( 'pyswark' )
+logger.setLevel( logging.DEBUG )
 
 
 ch = logging.StreamHandler()
-ch.setLevel(logging.DEBUG)
+ch.setLevel( logging.DEBUG )
 
 
-fmt = logging.Formatter(fmt='%(asctime)s :: %(levelname)s :: %(message)s')
-ch.setFormatter(fmt)
+fmt = logging.Formatter( fmt='%(asctime)s :: %(levelname)s :: %(message)s' )
+ch.setFormatter( fmt )
 
-logger.addHandler(ch)
+logger.addHandler( ch )
+
+_verbosity_lock        = threading.Lock()
+_verbosity_depth       = 0
+_verbosity_saved_level = logging.DEBUG
 
 
 def get_verbosity():
@@ -35,7 +41,7 @@ def get_verbosity():
     return logger.level
 
 
-def set_verbosity(level):
+def set_verbosity( level ):
     """
     Set the verbosity level for pyswark logging.
     
@@ -64,9 +70,9 @@ def set_verbosity(level):
     >>> set_verbosity('debug')  # Show all messages
     >>> set_verbosity('INFO')  # Restore default
     """
-    if isinstance(level, str):
+    if isinstance( level, str ):
         level = level.upper()
-        level_map = {
+        level_map = { 
             'DEBUG': logging.DEBUG,
             'INFO': logging.INFO,
             'WARNING': logging.WARNING,
@@ -78,14 +84,14 @@ def set_verbosity(level):
                 f"Invalid verbosity level '{level}'. "
                 f"Must be one of: {list(level_map.keys())}"
             )
-        level = level_map[level]
+        level = level_map[ level ]
     
-    logger.setLevel(level)
-    ch.setLevel(level)
+    logger.setLevel( level )
+    ch.setLevel( level )
 
 
 @contextmanager
-def verbosity(level):
+def verbosity( level ):
     """
     Context manager for temporarily setting verbosity level.
     
@@ -113,9 +119,18 @@ def verbosity(level):
     ... 
     >>> # Verbosity automatically restored to previous level
     """
-    old_level = get_verbosity()
+    global _verbosity_depth, _verbosity_saved_level
+
+    with _verbosity_lock:
+        if _verbosity_depth == 0:
+            _verbosity_saved_level = get_verbosity()
+        _verbosity_depth += 1
+        set_verbosity( level )
+
     try:
-        set_verbosity(level)
         yield
     finally:
-        set_verbosity(old_level)
+        with _verbosity_lock:
+            _verbosity_depth -= 1
+            if _verbosity_depth == 0:
+                set_verbosity( _verbosity_saved_level )

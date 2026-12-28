@@ -1,7 +1,9 @@
 from typing import Any
+
 from pydantic import model_validator, field_validator
 
 from pyswark.lib.pydantic import base
+
 from pyswark.core.models import xputs
 
 
@@ -20,7 +22,7 @@ class ConverterModel( base.BaseModel ):
     def convert( cls, inputs: xputs.BaseInputs ) -> Any:
         return inputs
 
-    @field_validator( 'inputs', mode='before' )
+    @field_validator( 'inputs', mode='before' ) 
     def _validate( cls, inputs ):
         inputs = cls._coerceInputs( inputs )
         return cls.validate( inputs )
@@ -40,18 +42,18 @@ class ConverterModel( base.BaseModel ):
             return xputs
 
         if isinstance( xputs, dict ):
-            if len(xputs) == 1 and annotation in xputs:
+            if len( xputs ) == 1 and annotation in xputs:
                 return klass( **xputs[ annotation ])
             return klass( **xputs )
 
         return klass( xputs )
 
-    @model_validator( mode='after' )
+    @model_validator( mode='after' ) 
     def _convert( self ) -> Any:
         self._outputs = self.convert( self.inputs )
         return self
 
     @property
-    def outputs(self):
+    def outputs( self ):
         return self._outputs
 

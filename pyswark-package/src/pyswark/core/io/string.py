@@ -1,12 +1,11 @@
 from pyswark.core.io import base
-
-from pyswark.core.io.yaml import YamlDoc, YamlDocs
 from pyswark.core.io.json import Json
+from pyswark.core.io.yaml import YamlDoc, YamlDocs
 
 
 class String( base.AbstractDataHandler ):
 
-    @base.Log.decorate('r')
+    @base.Log.decorate( 'r' )
     def read( self, **kwargs ):
         string = self.uri.inputs.uri
 
@@ -17,6 +16,6 @@ class String( base.AbstractDataHandler ):
                 continue
         raise ValueError( f"Unable to parse and read { string= }" )
 
-    @base.Log.decorate('w')
+    @base.Log.decorate( 'w' )
     def write( self, data, **kwargs ):
         raise NotImplementedError

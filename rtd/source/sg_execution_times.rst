@@ -35,6 +35,3 @@ Computation times
    * - :ref:`sphx_glr_examples_my_example.py` (``../../examples/my_example.py``)
      - 00:00.934
      - 0.0
-   * - :ref:`sphx_glr_examples_workflow_runner.py` (``../../examples/workflow_runner.py``)
-     - 00:00.656
-     - 0.0

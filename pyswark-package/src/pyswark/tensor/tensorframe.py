@@ -3,16 +3,16 @@ from pyswark.tensor import tensordict
 
 class _Mixin:
 
-    def __len__(self):
+    def __len__( self ):
         if self._length:
             return self._length
-        raise ValueError("length not yet set")
+        raise ValueError( "length not yet set" )
 
     @property
-    def _length(self):
-        keys = list( self.keys() )
+    def _length( self ):
+        keys = list( self.keys( ))
         if keys:
-            return len( self[ keys[0] ])
+            return len( self[ keys[ 0] ])
 
     @classmethod
     def _parseSelf( cls, data ):
@@ -25,7 +25,7 @@ class _Mixin:
             raise ValueError( f"cannot overwrite { key= }" )
 
         if length is not None and length != len( val ):
-            raise ValueError( f"All array lengths must match: len({ key })={ len( val ) } != { length }")
+            raise ValueError( f"All array lengths must match: len({ key })={ len( val ) } != { length }" )
 
     def getRecord( self, index ):
         return { k: self[ k ][ index ] for k in self.keys() }
@@ -36,7 +36,7 @@ class _Mixin:
         frames = [ self, klass( other ) ]
         for f in frames:
             for k, v in f.items():
-                new[k] = v
+                new[ k ] = v
         return new
 
 

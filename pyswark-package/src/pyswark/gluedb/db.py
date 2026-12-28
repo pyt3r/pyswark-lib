@@ -1,26 +1,15 @@
 from pathlib import Path
 from typing import ClassVar
-from pyswark.lib.pydantic import base
 
 from pyswark.core import extractor
 from pyswark.core.io import api
 from pyswark.core.models import db
+from pyswark.lib.pydantic import base
 
 from pyswark.gluedb.models import iomodel
 
 
 class Base( db.Db ):
-
-    def getNames( self ):
-        """
-        Get all record names in the database.
-        
-        Returns
-        -------
-        list[str]
-            List of all record names.
-        """
-        return [ rec.info.name for rec in self.records ]
 
     def acquire( self, name ):
         return self.get( name ).acquire()
@@ -76,10 +65,9 @@ class Base( db.Db ):
         """
         if not isinstance( other, db.Db ):
             raise TypeError( f"can only merge type Db, got type={type(other)}" )
-        
-        self.records.extend( other.records )
-        tmp = Db().postAll( self.records )
-        self.records = tmp.records
+
+        for rec in other.records:
+            self.put( rec, name=rec.info.name )
         
 
 
@@ -96,7 +84,7 @@ class Db( Base ):
     - Store records by name with URI or inline data
     - Extract data from records automatically
     - Merge multiple databases together
-    - Serialize to/from .gluedb files
+    - Serialize to/from .db files
     
     Example
     -------
@@ -113,7 +101,7 @@ class Db( Base ):
     >>> prices = db.extract('prices')
     >>> 
     >>> # List all names
-    >>> print(db.getNames())  # ['prices', 'config']
+    >>> print(db.getNames())  # [ 'prices', 'config' ]
     """
     IOMODEL: ClassVar = iomodel.IoModel
     AllowedInstances = [ IOMODEL, base.BaseModel ]
@@ -129,9 +117,9 @@ class Db( Base ):
 
         if isinstance( obj, dict ):
             name = obj.get( 'name', name )
-            obj = cls.IOMODEL( **obj )
+            obj  = cls.IOMODEL( **obj )
 
-        elif isinstance( obj, (list, tuple) ):
+        elif isinstance( obj, (list, tuple )):
             obj = cls.IOMODEL.fromArgs( *obj )
 
         return success, obj, name
@@ -144,11 +132,11 @@ class Db( Base ):
 
         if isinstance( obj, str ):
             if api.isUri( obj ):
-                obj = { 'uri' : str( obj ) }
+                obj     = { 'uri' : str( obj ) }
                 success = True
             else:
                 try:
-                    obj = api.read( obj, datahandler='string' ) # json to dict 
+                    obj     = api.read( obj, datahandler='string' ) # json to dict 
                     success = True
                 except:
                     success = False
@@ -179,7 +167,7 @@ class Db( Base ):
         >>> prices_df = db.extract('prices')
         """
         record = self.get( name )
-        model = self._handle( record, self.IOMODEL.extract )
+        model  = self._handle( record, self.IOMODEL.extract )
 
         if isinstance( model, extractor.Extractor ):
             return model.extract()

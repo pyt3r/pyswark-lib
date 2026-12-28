@@ -32,9 +32,12 @@ Example
 >>> # Verbosity automatically restored
 """
 
-from pyswark.core.io.iohandler import IoHandler
 from pyswark.core.io import guess as _guess
+from pyswark.core.io.iohandler import IoHandler
+
 from pyswark.util.log import (
+
+
     set_verbosity as _set_verbosity,
     get_verbosity as _get_verbosity,
     verbosity as _verbosity,
@@ -64,6 +67,32 @@ def read( uri, datahandler=None, **kw ):
         Additional keyword arguments passed to the underlying reader
         (e.g., ``index_col=0`` for pandas).
 
+        For ``http(s)://`` URIs the request is routed through
+        :mod:`curl_cffi` so the TLS/JA3 and HTTP/2 fingerprint matches a real
+        browser. Recognized HTTP kwargs:
+
+        - ``http_backend`` (``'curl_cffi'`` default, ``'fsspec'`` for the
+          legacy aiohttp path, ``'browser'`` for a real Chromium via Patchright
+          — see :mod:`pyswark.core.io.http_browser` )
+        - ``impersonate`` — curl_cffi browser label (``'chrome'`` default;
+          ``'chrome131'``, ``'safari17_2_ios'``, ... pin a specific build )
+        - ``proxy`` — upstream proxy URL (``http://user:pass@host:port`` );
+          accepted by both ``curl_cffi`` and ``browser`` backends
+        - ``headers`` — dict merged over the browser default headers
+        - ``timeout`` — seconds, or ``(connect, read )`` tuple
+
+        Browser-backend extras (``http_backend='browser'``):
+
+        - ``wait_until`` — ``'load'`` | ``'domcontentloaded'`` | ``'networkidle'``
+        - ``wait_selector`` — CSS selector to wait for after navigation
+        - ``wait_for_json_ld`` — JSON-LD ``@type`` to wait for (e.g.
+          ``'SportsEvent'``)
+        - ``scroll_selector`` — CSS selector to scroll into view until match
+          count stabilises (lazy-loaded grids); ``scroll_max_rounds``,
+          ``scroll_pause_ms``, ``scroll_min_count`` tune the loop
+        - ``headless`` — ``None`` (auto: headed when ``DISPLAY`` set, else headless)
+        - ``storage_state`` — cookies/localStorage path or dict from a prior session
+
     Returns
     -------
     Any
@@ -72,6 +101,7 @@ def read( uri, datahandler=None, **kw ):
     Example
     -------
     >>> config = read('file:./config.yaml')
+    >>> html   = read('https://example.com', proxy='http://localhost:8888')
     """
     contents = IoHandler( uri=uri, datahandler=datahandler, kw=kw )
     return contents.read()
