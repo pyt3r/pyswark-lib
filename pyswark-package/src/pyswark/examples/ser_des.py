@@ -1,6 +1,8 @@
 import json
 from typing import List
+
 from pydantic import BaseModel, Field
+
 from pyswark.lib.pydantic import ser_des
 
 
@@ -9,7 +11,7 @@ class Character( BaseModel ):
     last: str
     role: str
 
-    def printInfo(self):
+    def printInfo( self ):
         print( f"{ self.first } { self.last } plays the role of { self.role }." )
 
 
@@ -19,10 +21,10 @@ class TvShow( BaseModel ):
     seasons: int
     characters: List[ Character ] = Field( default_factory=list )
 
-    def printInfo(self):
+    def printInfo( self ):
         print( f"{ self.title } is of the { self.genre } genre with a total of { self.seasons } seasons." )
         if self.characters:
-            print( f"The show features the following characters:")
+            print( f"The show features the following characters:" )
             for character in  self.characters:
                 character.printInfo()
 
@@ -81,7 +83,7 @@ def pydanticWithATrick2():
     mulder = Character( first='Fox', last='Mulder', role='Special Agent' )
     scully = Character( first='Dana', last='Scully', role='Special Agent & Forensic Pathologist' )
 
-    xFiles = TvShow( title='The X-Files', genre='Science Fiction', seasons=11, characters=[ mulder ] )
+    xFiles = TvShow( title='The X-Files', genre='Science Fiction', seasons=11, characters=[ mulder])
     xFiles.characters.append( scully )
 
     xFiles.printInfo()

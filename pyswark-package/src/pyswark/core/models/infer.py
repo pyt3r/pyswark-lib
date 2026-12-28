@@ -1,4 +1,5 @@
 from typing import Any
+
 from pyswark.core.models import primitive, collection
 
 

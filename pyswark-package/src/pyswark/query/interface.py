@@ -30,7 +30,9 @@ Example
 """
 
 from typing import Union, Any
+
 from pydantic import field_validator, Field
+
 from pyswark.lib.pydantic import base, ser_des
 
 
@@ -45,8 +47,8 @@ class Param( base.BaseModel ):
     """
     inputs: Any
 
-    def __init__(self, inputs):
-        super().__init__(inputs=inputs)
+    def __init__( self, inputs ):
+        super().__init__( inputs=inputs )
         
     def __call__( self, value, records=None ):
         """Evaluate the parameter against a value."""
@@ -93,57 +95,56 @@ class Query( base.BaseModel ):
     ... )
     >>> results = query.runAll(records)
     """
-    params: Union[ 
-        dict[ str, Union[ Param, dict ]], 
-        list[ tuple[ str, Union[ Param, dict ] ]],
-    ]
-    collect: Union[ str, list[str], tuple[str] ] = Field( default_factory=lambda: [] )
+    params: (
+        dict[ str, Param | dict ]
+        | list[ tuple[ str, Param | dict ] ])
+    collect: Union[ str, list[ str ], tuple[ str ] ] = Field( default_factory=lambda: [])
 
-    def __init__(self, params=None, collect=None, **otherParams ):
+    def __init__( self, params=None, collect=None, **otherParams ):
         params = self._params_to_list( params, otherParams )
-        super().__init__( params=params , collect=collect or [] )
+        super().__init__( params=params , collect=collect or [])
     
     @staticmethod
     def _params_to_list( params, otherParams ):
         params = [] if params is None else params
-        params = list( params.items() ) if isinstance( params, dict ) else params
+        params = list( params.items( )) if isinstance( params, dict ) else params
         params = [ params ] if isinstance( params, tuple ) else params
         params = [ params ] if not isinstance( params, list ) else params
-        return params + list( otherParams.items() ) 
+        return params + list( otherParams.items( )) 
 
-    @field_validator( 'params', mode='before' )
-    def _params_before(cls, params):
+    @field_validator( 'params', mode='before' ) 
+    def _params_before( cls, params ):
         return cls._extract( params )
 
-    @field_validator( 'params', mode='after' )
-    def _params_after(cls, params):
+    @field_validator( 'params', mode='after' ) 
+    def _params_after( cls, params ):
         return cls._load( params )
 
-    @field_validator( 'collect', mode='after' )
-    def _collect_after(cls, collect):
-        if not isinstance( collect, (list, tuple) ):
+    @field_validator( 'collect', mode='after' ) 
+    def _collect_after( cls, collect ):
+        if not isinstance( collect, (list, tuple )):
             collect = [ collect ]
         return collect
 
     @staticmethod
     def _load( params ):
-        return [( k, p if isinstance(p, dict) else p.toDict() ) for k, p in params ]
+        return [ ( k, p if isinstance( p, dict ) else p.toDict( )) for k, p in params ]
 
     @staticmethod
     def _extract( params ):
-        return [( k, ser_des.fromDict( p ) if isinstance(p, dict) else p) for k, p in params ]
+        return [ ( k, ser_des.fromDict( p ) if isinstance( p, dict ) else p ) for k, p in params ]
 
-    def _extractParams(self):
+    def _extractParams( self ):
         return self._extract( self.params )
 
-    def runAll( self, records: list[ Any ] ):
+    def runAll( self, records: list[ Any ]):
         records = self.extractRecords( records )
-        indices = self.all( records, self._extractParams() )
+        indices = self.all( records, self._extractParams( ))
         return self.collectResults( records, indices, self.collect )
 
-    def runAny( self, records: list[ Any ] ):
+    def runAny( self, records: list[ Any ]):
         records = self.extractRecords( records )
-        indices = self.any( records, self._extractParams() )
+        indices = self.any( records, self._extractParams( ))
         return self.collectResults( records, indices, self.collect )
 
     @classmethod
@@ -161,4 +162,4 @@ class Query( base.BaseModel ):
 
     @classmethod
     def collectResults( cls, records, indices, collect ):
-        return [ records[i] for i in indices ]
+        return [ records[ i ] for i in indices ]

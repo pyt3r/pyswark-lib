@@ -29,11 +29,13 @@ Example
 >>> print(v.model_dump())
 """
 
-import numpy as np
 from typing import Any, Union, List, TypeVar
+
+import numpy as np
 from pydantic import model_validator, field_validator, Field
 
 from pyswark.core.models import xputs, converter
+
 
 NumpyArray = TypeVar( 'numpy.array' )
 
@@ -51,12 +53,12 @@ class Inputs( xputs.BaseInputs ):
     data  : Union[ NumpyArray, List ]
     dtype : Any = Field( None )
 
-    @field_validator( 'dtype', mode='before' )
-    def _dtype(cls, dtype):
+    @field_validator( 'dtype', mode='before' ) 
+    def _dtype( cls, dtype ):
         return str( np.dtype( dtype ))
 
-    @model_validator( mode='after' )
-    def after(self):
+    @model_validator( mode='after' ) 
+    def after( self ):
         data  = self.data
         dtype = self.dtype
 
@@ -100,16 +102,16 @@ class Tensor( converter.ConverterModel ):
     """
     inputs: Inputs
 
-    def __len__(self):
+    def __len__( self ):
         return len( self.tensor )
 
     @property
-    def shape(self):
+    def shape( self ):
         """Return the shape of the tensor."""
         return self.tensor.shape
 
     @property
-    def tensor(self):
+    def tensor( self ):
         """Return the underlying numpy array."""
         return self.outputs
 
@@ -141,15 +143,15 @@ class Vector( Tensor ):
     inputs: Inputs
 
     @property
-    def vector(self):
+    def vector( self ):
         """Return the underlying 1D numpy array."""
         return self.tensor
 
     @staticmethod
     def _validateTensor( tensor: np.ndarray ) -> np.ndarray:
         shape = tensor.shape
-        if len(shape) != 1:
-            raise ValueError(f"Array tensor must be 1 dimensional: got {shape=}" )
+        if len( shape ) != 1:
+            raise ValueError( f"Array tensor must be 1 dimensional: got {shape=}" )
 
         return tensor
 
@@ -169,14 +171,14 @@ class Matrix( Tensor ):
     inputs: Inputs
 
     @property
-    def matrix(self):
+    def matrix( self ):
         """Return the underlying 2D numpy array."""
         return self.tensor
 
     @staticmethod
     def _validateTensor( tensor: np.ndarray ) -> np.ndarray:
         shape = tensor.shape
-        if len(shape) != 2 :
-            raise ValueError(f"Matrix tensor must be 2 dimensional: got {shape=}" )
+        if len( shape ) != 2 :
+            raise ValueError( f"Matrix tensor must be 2 dimensional: got {shape=}" )
 
         return tensor

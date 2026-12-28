@@ -15,9 +15,10 @@ filesystem(protocol)
 
 import fsspec
 
-IMPLEMENTATIONS = {
-    'python' : "pyswark.lib.fsspec.implementations.PythonFileSystem",
-}
+
+IMPLEMENTATIONS = { 
+    'python' : "pyswark.lib.fsspec.python.PythonFileSystem",
+ }
 [ fsspec.register_implementation( *i ) for i in IMPLEMENTATIONS.items() ]
 
 

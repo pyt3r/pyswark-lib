@@ -24,7 +24,14 @@ from pyswark.gluedb import db
 from pyswark.gluedb.models import iomodel
 
 
-class Hub(db.Db):
+class IoHub( db.Db ):
+    """
+    A hub containing multiple IoModel instances.
+    """
+    AllowedInstances = [ iomodel.IoModel ]
+
+
+class Hub( db.Db ):
     """
     A hub containing multiple GlueDb instances.
     
@@ -37,7 +44,7 @@ class Hub(db.Db):
     >>> from pyswark.gluedb import hub
     >>> hub = hub.Hub()
     >>> hub.post('market_data', market_db)
-    >>> hub.post('config', 'file:./config.gluedb')
+    >>> hub.post('config', 'file:./config.db')
     >>> 
     >>> # Extract a database
     >>> market_db = hub.extract('market_data')
@@ -47,7 +54,7 @@ class Hub(db.Db):
     """
     AllowedInstances = [ iomodel.IoModel, db.Base ]
     
-    def extract(self, name):
+    def extract( self, name ):
         """
         Extract a database from the hub by name.
         
@@ -55,14 +62,14 @@ class Hub(db.Db):
         points to a URI, the data will be loaded from that URI. If the record
         contains inline data, it will be returned directly.
         """
-        gluedb = super().extract(name)
+        gluedb = super().extract( name )
 
         if not isinstance( gluedb, db.Base ):
             raise TypeError( f"Expected type={ db.Base }, got type={ type(gluedb) }" )
         
         return gluedb
 
-    def load(self, data, name):
+    def load( self, data, name ):
         """
         Load a database into the hub by name.
         
@@ -71,7 +78,7 @@ class Hub(db.Db):
         if not isinstance( data, db.Base ):
             raise TypeError( f"Expected type={ db.Base }, got type={ type(data) }" )
 
-        return super().load(data, name)
+        return super().load( data, name )
 
     def getFromDb( self, dbName, name ):
         """
@@ -95,7 +102,7 @@ class Hub(db.Db):
         dbName : str
             Name of the database in the hub to post to.
         name : str, optional
-            Record name for the new entry. If None, taken from obj.name or obj['name'] when possible.
+            Record name for the new entry. If None, taken from obj.name or obj[ 'name' ] when possible.
         overwrite : bool, optional
             If True (default), allow overwriting the target URI when persisting. Pass False to forbid overwrite.
 
@@ -116,9 +123,9 @@ class Hub(db.Db):
         if entry_name is None and isinstance( obj, dict ):
             entry_name = obj.get( 'name' )
         if entry_name is None:
-            raise ValueError( "postToDb requires name= or obj with .name / obj['name']" )
+            raise ValueError( "postToDb requires name= or obj with .name / obj[ 'name' ]" )
         target_db.post( obj, name=entry_name )
-        if hasattr( contents, 'load' ):
+        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
             contents.load( target_db, overwrite=overwrite )
         return target_db.get( entry_name )
 
@@ -138,10 +145,10 @@ class Hub(db.Db):
         if entry_name is None and isinstance( obj, dict ):
             entry_name = obj.get( 'name' )
         if entry_name is None:
-            raise ValueError( "putToDb requires name= or obj with .name / obj['name']" )
+            raise ValueError( "putToDb requires name= or obj with .name / obj[ 'name' ]" )
 
         target_db.put( obj, name=entry_name )
-        if hasattr( contents, 'load' ):
+        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
             contents.load( target_db, overwrite=overwrite )
         return target_db.get( entry_name )
 
@@ -169,7 +176,7 @@ class Hub(db.Db):
 
         contents, target_db = self._get_db_and_contents( dbName )
         target_db.merge( otherDb )
-        if hasattr( contents, 'load' ):
+        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
             contents.load( target_db, overwrite=overwrite )
         return target_db
 
@@ -179,7 +186,7 @@ class Hub(db.Db):
         """
         contents, target_db = self._get_db_and_contents( dbName )
         success = target_db.delete( name )
-        if success and hasattr( contents, 'load' ):
+        if success and hasattr( contents, 'load' ) and target_db.catalogPath is None:
             contents.load( target_db, overwrite=overwrite )
         return success
 
@@ -214,7 +221,7 @@ class Hub(db.Db):
 
         return contents, target_db
 
-    def toDb(self):
+    def toDb( self ):
         """
         Consolidate all databases in the hub into a single GlueDb.
         

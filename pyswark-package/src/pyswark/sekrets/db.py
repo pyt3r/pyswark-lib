@@ -1,5 +1,7 @@
 from typing import ClassVar
+
 from pyswark.core.io import api
+
 from pyswark.gluedb import db # note the change from gluedb to core.models
 from pyswark.sekrets.models import base, generic
 
@@ -26,9 +28,9 @@ class Db( db.Base ):
                 tmp = api.read( obj, 'string' )
 
                 success = False
-                if isinstance( tmp, ( list, tuple ) ):
+                if isinstance( tmp, ( list, tuple )):
                     if len( tmp ) == 1:
-                        obj = tmp[0]
+                        obj = tmp[ 0 ]
                         success = True
                 else:
                     obj = tmp

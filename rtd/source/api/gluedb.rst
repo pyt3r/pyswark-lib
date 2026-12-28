@@ -39,7 +39,7 @@ Connecting to an Existing GlueDb
    from pyswark.core.io import api
 
    # Connect to a .gluedb file
-   db = api.read('file:./sma-example.gluedb')
+   db = api.read('file:./sma-example.pjson')
 
    # View available records
    print(db.getNames())  # ['JPM', 'BAC', 'kwargs']
@@ -73,7 +73,7 @@ Creating a New GlueDb
    print(db.getNames())  # ['JPM', 'BAC', 'config']
 
    # Save the database
-   io.write(db, 'file:./my-analysis.gluedb')
+   io.write(db, 'file:./my-analysis.pjson')
 
 Persisting with Db.connect
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

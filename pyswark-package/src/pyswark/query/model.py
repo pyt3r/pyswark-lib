@@ -1,10 +1,11 @@
 import pandas
+
 from pyswark.query import interface, native, dataframe
 
 
 class _Param:
      
-    def __call__(self, value, records):
+    def __call__( self, value, records ):
         kwargs = self._getKwargs()
         klass  = self._getKlass( records )
         param  = klass( **kwargs )
@@ -65,7 +66,7 @@ class QueryAll( _Query, interface.Query ):
         return query.runAll( records )
 
 
-class QueryAny( _Query, interface.Query  ):
+class QueryAny( _Query, interface.Query ):
 
     @staticmethod
     def _call( query, records ):

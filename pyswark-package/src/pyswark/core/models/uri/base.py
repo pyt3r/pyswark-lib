@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import ClassVar
+
 from pydantic import Field
 
 from pyswark.core.models.uri import interface, file, http, pyswark, python, guess
@@ -36,13 +37,12 @@ class UriModel( interface.Model ):
         return getattr( model, name )
 
 
-_Models = [
-    file.ModelGuess,
+_Models = [ file.ModelGuess,
     file.ModelAbsolute,
     file.ModelRelative,
     python.Model,
     http.ModelHttp,
     http.ModelHttps,
     pyswark.Model,
-]
+ ]
 [ UriModel.register( model ) for model in _Models ]

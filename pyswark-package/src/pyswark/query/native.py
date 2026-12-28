@@ -1,16 +1,16 @@
-from typing import Union, Any
+
 from pyswark.query import interface
 
 
 class Equals( interface.Equals ):
     
-    def __call__(self, value, records=None):
+    def __call__( self, value, records=None ):
         return value == self.inputs
 
 
 class OneOf( interface.OneOf ):
 
-    def __call__(self, value, records=None):
+    def __call__( self, value, records=None ):
         return value in self.inputs
 
 
@@ -20,28 +20,28 @@ class Query( interface.Query ):
     def all( self, records: list[ dict ], params ):
         """ records must meet all param criteria """
         indices = []
-        for i, record in enumerate(records):
+        for i, record in enumerate( records ):
             match = True
             for key, condition in params:
                 if not self.runCondition( key, condition, record, records ):
                     match = False
                     break
             if match:
-                indices.append(i)
+                indices.append( i )
 
         return indices
 
     def any( self, records: list[ dict ], params ):
         """ records must meet any param criteria """
         indices = []
-        for i, record in enumerate(records):
+        for i, record in enumerate( records ):
             match = False
             for key, condition in params:
                 if self.runCondition( key, condition, record, records ):
                     match = True
                     break
             if match:
-                indices.append(i)
+                indices.append( i )
 
         return indices
     
@@ -58,5 +58,5 @@ class Query( interface.Query ):
     def collectResults( cls, records, indices, collect ):
         results = super().collectResults( records, indices, collect )
         if collect:
-            results = [{ c: cls.getVal(r, c) for c in collect } for r in results ]
+            results = [ { c: cls.getVal( r, c ) for c in collect } for r in results ]
         return results

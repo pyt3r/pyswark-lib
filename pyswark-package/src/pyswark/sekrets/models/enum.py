@@ -1,5 +1,5 @@
-from pyswark.lib.aenum import AliasEnum, Alias
 from pyswark.core.io import api
+from pyswark.lib.aenum import AliasEnum, Alias
 
 
 def _Model( name, *aliases ):

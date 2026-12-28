@@ -1,5 +1,6 @@
 import os
 from typing import ClassVar
+
 from pydantic import Field
 
 from pyswark.core.models.uri import interface, ext
@@ -16,17 +17,17 @@ class Model( interface.Model ):
     SCHEME  : ClassVar = Inputs.SCHEME
 
     @property
-    def path(self):
+    def path( self ):
         path = super().path
         while path.startswith(( '/', os.sep )):
-            path = path[1:]
+            path = path[ 1: ]
         return path
 
     @property
-    def fsspec(self):
+    def fsspec( self ):
         return f'{ self.scheme }://{ self.path }'
 
     @property
-    def Ext(self):
+    def Ext( self ):
         return ext.Ext( '' )
 

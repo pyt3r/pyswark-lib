@@ -8,10 +8,10 @@ class Model( interface.Model ):
     outputs : interface.Outputs = Field( default=None, description="" )
 
     @property
-    def fsspec(self):
+    def fsspec( self ):
         return self.inputs.uri
 
     @property
-    def Ext(self):
+    def Ext( self ):
         if self.Path:
             return ext.Ext( name=self.Path.name )
