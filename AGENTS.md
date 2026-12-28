@@ -11,35 +11,40 @@
 
 A Python "swiss army knife" library providing unified URI-based I/O, type-preserving
 serialization, data catalog management (GlueDb), credential handling (Sekrets),
-workflow orchestration, and structured query interfaces. Distributed via conda
-(channel: `pyt3r`), packaged with setuptools, config sourced from `conda-recipe/meta.yaml`.
+workflow orchestration, and structured query interfaces. Distributed as the `pyswark`
+wheel on PyPI. Packaged with hatchling. Version and dependencies live in
+`pyswark-package/pyproject.toml`.
 
 ## Repository layout
 
 ```
 pyswark-lib/
-├── pyswark/             # Main package
-│   ├── lib/             # Layer 0 — Pydantic base, enums, aenum, fsspec wrappers
-│   ├── core/            # Layer 1 — I/O framework, URI models, fsspec integration, extractors
-│   ├── gluedb/          # Layer 2 — Data catalog (Db, Hub, models)
-│   ├── sekrets/         # Layer 2 — Credential hub and protocol models
-│   ├── workflow/        # Layer 2 — Workflow, Step, State, Runner orchestration
-│   ├── tensor/          # Layer 2 — Validated numpy-oriented types
-│   ├── ts/              # Layer 2 — Time series and datetime helpers
-│   ├── query/           # Layer 2 — Structured querying interfaces
-│   ├── apps/            # Layer 3 — User-facing applications built on the workflow framework
-│   ├── util/            # Shared helpers (logging)
-│   ├── infra/           # Version, package data, test driver
-│   ├── scripts/         # Console entry points
-│   ├── tests/           # Unit and integration tests
-│   └── data/            # Packaged data assets
+├── pyproject.toml       # uv workspace root (package = false), lockfile, pytest, ruff
+├── uv.lock
+├── Makefile             # sync, lock, test, lint, fmt, build, docs
+├── scripts/stage.py     # stamp MAJOR.MINOR.<UTC stamp> onto build/stage/
+├── tests/               # workspace tests (stage.py)
+├── pyswark-package/     # distribution name pyswark
+│   ├── pyproject.toml   # version, dependencies, console script
+│   ├── src/pyswark/     # import package
+│   │   ├── lib/         # Layer 0 — Pydantic base, enums, aenum, fsspec wrappers
+│   │   ├── core/        # Layer 1 — I/O framework, URI models, fsspec integration, extractors
+│   │   ├── gluedb/      # Layer 2 — Data catalog (Db, Hub, models)
+│   │   ├── sekrets/     # Layer 2 — Credential hub and protocol models
+│   │   ├── workflow/    # Layer 2 — Workflow, Step, State, Runner orchestration
+│   │   ├── tensor/      # Layer 2 — Validated numpy-oriented types
+│   │   ├── ts/          # Layer 2 — Time series and datetime helpers
+│   │   ├── query/       # Layer 2 — Structured querying interfaces
+│   │   ├── apps/        # Layer 3 — User-facing applications built on the workflow framework
+│   │   ├── util/        # Shared helpers (logging)
+│   │   ├── infra/       # Package data manifest and test driver
+│   │   ├── scripts/     # Console entry points
+│   │   └── data/        # Packaged data assets
+│   └── tests/           # Unit tests; tests/integration/ is local only
+├── .github/workflows/   # ci.yml and release.yml
 ├── rtd/                 # Sphinx / Read the Docs source (source/, Makefile)
 ├── docs/                # Agent knowledge base (design docs, plans, specs, references)
 ├── examples/            # Runnable examples (sphinx-gallery source)
-├── conda-recipe/        # meta.yaml — single source for version, deps, entry points
-├── ci/                  # CI environment requirements
-├── setup.py             # setuptools (reads meta.yaml)
-├── Makefile             # test, docs, conda, lint targets
 ├── AGENTS.md            # Agent entry point (this file)
 └── ARCHITECTURE.md      # Full architecture map
 ```
@@ -84,34 +89,38 @@ All deep documentation lives in `docs/`. Navigate by topic:
 
 ## Environment setup
 
-Before running any Python code or tests, activate the conda environment and
-ensure pyswark is importable:
+From the repository root, `make sync` creates `.venv` (code and tests) and `.venv-ide`
+(that environment plus Jupyter). Imports come from the editable install of
+`pyswark-package`. Do not set `PYTHONPATH`. Do not `pip install` into either environment.
 
 ```bash
-conda activate test-env
-cd pyswark-lib          # or: export PYTHONPATH="$PWD/pyswark-lib:$PYTHONPATH"
+make sync
 ```
 
-> Cursor agents: the rule is versioned at `pyswark-lib/.cursor/rules/pyswark-env.mdc`
-> and injected automatically when working on `pyswark-lib/**` files.
-> To install it as a symlink in the workspace run `make cursor-rules` from `pyswark-lib/`.
+Use `.venv/bin/python` for code and tests. Notebooks use `.venv-ide/bin/python`.
+Add a package dependency with `uv add --package pyswark` from the repository root, then `make sync`.
+
+> Cursor agents: the rule is versioned at `.cursor/rules/pyswark-env.mdc`.
 
 ## Development workflow
 
 1. **Read before writing.** Always read the relevant module and its tests before modifying.
-2. **Run tests.** `make test` from `pyswark-lib/`. Integration tests are in `pyswark/tests/integration/`.
+2. **Run tests.** `make test` from the repository root. Integration tests are in `pyswark-package/tests/integration/` and stay local (`make test-integration`).
 3. **Respect layers.** Do not introduce backward imports. Check `docs/design-docs/core-beliefs.md` and `docs/DESIGN.md`.
 4. **Update docs.** If you change public API or behavior, update Sphinx docs under `rtd/source/`.
-5. **Version.** The single source of truth for version is `conda-recipe/meta.yaml`.
-6. **Packaging.** `setup.py` reads from `meta.yaml`. Do not duplicate version or deps elsewhere.
+5. **Version.** People set MAJOR.MINOR in `pyswark-package/pyproject.toml` with patch `0`. Release stamps `MAJOR.MINOR.<UTC stamp>` with `scripts/stage.py`.
+6. **Packaging.** Runtime dependencies and the console script live in `pyswark-package/pyproject.toml`. The workspace root owns the lockfile, pytest, and ruff.
 
 ## Key commands
 
 ```bash
-make test           # Run unit tests with coverage
+make sync           # Create or update .venv and .venv-ide
+make test           # Run unit tests
+make test-integration
+make lint           # Ruff check
+make fmt            # Ruff format
+make build          # Build the sdist and wheel
 make docs-html      # Build Sphinx HTML docs (open in browser)
-make conda-package  # Build conda package
-make lint           # Run linters
 make clean          # Remove build artifacts
 ```
 
@@ -270,16 +279,17 @@ All workflow objects inherit `pyswark.lib.pydantic.base.BaseModel` and support
 
 ---
 
-## Applications: canonical layout (`pyswark/apps/<name>/`)
+## Applications: canonical layout (`pyswark-package/src/pyswark/apps/<name>/`)
 
-Everything that **uses** the workflow framework lives under `pyswark/apps/`.
+Everything that **uses** the workflow framework lives under `pyswark-package/src/pyswark/apps/`.
+The import path stays `pyswark.apps`.
 Use the `baseball` app as the reference implementation. The layout below is
 deliberately verbose — it lets you scale out steps, workflows, runners, and
 states independently, which is exactly what you need for data pipelines and
 analytics where you'll be plugging in and swapping pieces.
 
 ```
-pyswark/apps/<app_name>/
+pyswark-package/src/pyswark/apps/<app_name>/
 ├── __init__.py
 ├── steps/           # Step model CLASSES — the compute. One concept per file.
 │   ├── __init__.py
@@ -356,22 +366,22 @@ runner.rerun()   # cache-safe idempotent rerun
 
 ### Testing a new app
 
-Mirror the source tree under `pyswark/tests/unittests/apps/<app_name>/`:
+Mirror the source tree under `pyswark-package/tests/apps/<app_name>/`:
 
 - `test_steps_<name>.py` — instantiate the step's model and call `run()` directly on known inputs.
 - `test_workflows_<name>.py` — build a small test state (usually `State`, not `StateWithGlueDb`, for speed), call `workflow.run(state)`, assert `stepsRan`, `stepsSkipped`, and the state contents after.
 - `test_runner_<name>.py` — test the factory returns a `Runner` with the expected `python://` refs; optionally run a smoke test end-to-end.
 
 For the framework itself, see existing tests in
-`pyswark/tests/unittests/workflow/` (`test_workflow.py`, `test_runner.py`) —
+`pyswark-package/tests/workflow/` (`test_workflow.py`, `test_runner.py`) —
 they use a mixin pattern to exercise both `State` and `StateWithGlueDb`.
 
 ### Building a new app from scratch (checklist)
 
-1. `mkdir -p pyswark/apps/<app>/{steps,workflows,states,runner}` and add empty `__init__.py` to each.
+1. `mkdir -p pyswark-package/src/pyswark/apps/<app>/{steps,workflows,states,runner}` and add empty `__init__.py` to each.
 2. Write each compute unit as a `BaseModel` with a `run()` method in its own file under `steps/`. Test it in isolation first.
 3. Compose steps into one or more `Workflow` instances under `workflows/<graph>.py`.
 4. Write a state factory under `states/<scenario>.py` that produces the initial `State` / `StateWithGlueDb`.
 5. Wire workflow + state into a `Runner` factory under `runner/<graph>.py` using `python://` refs.
-6. Add tests under `pyswark/tests/unittests/apps/<app>/`.
+6. Add tests under `pyswark-package/tests/apps/<app>/`.
 7. **Do not** import across apps. If two apps need the same step, promote it to `pyswark/workflow/` or a shared library module.

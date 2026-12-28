@@ -113,6 +113,10 @@ celerybeat.pid
 # Environments
 .env
 .venv
+.venv-ide/
+.uv-cache/
+.ruff_cache/
+pip-env/
 env/
 venv/
 ENV/

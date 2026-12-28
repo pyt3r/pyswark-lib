@@ -4,11 +4,17 @@ Getting Started
 Installation
 ------------
 
-Install pyswark using conda:
+Install pyswark with pip:
 
 .. code-block:: bash
 
-   conda install -c pyt3r pyswark
+   pip install pyswark
+
+From a checkout, uv installs the same package into ``.venv``:
+
+.. code-block:: bash
+
+   make sync
 
 
 

@@ -1,9 +1,6 @@
-def _get_version():
-    import pyswark.infra.init as init
-    return init.get_version(__file__)
+import importlib.metadata
 
-
-__version__ = _get_version()
+__version__ = importlib.metadata.version("pyswark")
 
 
 def test(engine='unittests'):
