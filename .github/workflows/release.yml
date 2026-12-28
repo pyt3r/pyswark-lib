@@ -4,6 +4,7 @@
 #
 # Nothing is published unless the run is on master and the repository variable
 # PUBLIC_RELEASE is 'true'. Every other run builds the wheel and then stops.
+# A public run creates the matching vMAJOR.MINOR.<stamp> tag and GitHub release.
 #
 # Environments:
 #   pypi    PyPI trusted publishing. No secret.
@@ -56,6 +57,10 @@ jobs:
 
   ci:
     needs: plan
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     uses: ./.github/workflows/ci.yml
 
   dist:
@@ -98,3 +103,23 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           skip-existing: true
+
+  github:
+    needs: [plan, pypi]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: dist
+          path: dist
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          gh release create "$tag" --target "$GITHUB_SHA" --generate-notes --title "$tag" dist/*.whl dist/*.tar.gz

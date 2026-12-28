@@ -17,4 +17,38 @@ jobs:
       - run: uv python install 3.12
       - run: uv sync --all-packages --frozen
       - run: uv run ruff check .
-      - run: uv run pytest
+      - run: uv run coverage run -m pytest
+      - run: uv run coverage report
+      - run: uv run coverage json -o coverage-report.json
+      - run: python3 scripts/coverage_badge.py coverage-report.json coverage.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: coverage
+          path: coverage.json
+          if-no-files-found: error
+          retention-days: 7
+
+  pages:
+    needs: python
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: coverage
+          path: site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
