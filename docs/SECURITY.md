@@ -61,14 +61,14 @@ runtime injection vector. However:
 ### Supply chain
 
 - pyswark depends on well-known packages (numpy, pandas, pydantic, sqlmodel, fsspec)
-- Distribution is via conda (`pyt3r` channel) — the channel is controlled by the author
-- No automatic dependency updates; versions are pinned in `meta.yaml`
+- Distribution is the `pyswark` wheel on PyPI, published by the GitHub Release workflow
+- Dependency ranges live in `pyswark-package/pyproject.toml` and resolve through `uv.lock`
 
 ### Recommendations
 
 1. Periodically audit dependencies for known vulnerabilities
-2. Pin dependency versions in CI environments (already done via `ci/*.yml`)
-3. Review new dependencies before adding them to `meta.yaml`
+2. Keep `uv.lock` in sync with `pyproject.toml`; CI installs from that lockfile
+3. Review new dependencies before adding them to `pyswark-package/pyproject.toml`
 
 ## Data handling
 

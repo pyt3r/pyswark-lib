@@ -106,20 +106,20 @@ User calls api.read(uri)
 
 ## External dependencies
 
-From `conda-recipe/meta.yaml` (authoritative source):
+From `pyswark-package/pyproject.toml` (authoritative source):
 
-- **Runtime:** Python ≥3.9, PyYAML, numpy, pandas, pyarrow, sqlmodel, sqlalchemy,
-  pydantic, fsspec, requests, aiohttp, aenum, holoviews, panel, bokeh, jupyter_bokeh
-- **Optional:** pydrive2 (Google Drive via sekrets)
-- **Build:** conda-build, setuptools
-- **Test:** coverage, pytest (via ci/ requirements)
+- **Runtime:** Python ≥3.12, PyYAML, numpy, pandas, pyarrow, sqlmodel, sqlalchemy,
+  pydantic, fsspec, pydrive2, requests, aiohttp, aenum, beautifulsoup4, python-dateutil,
+  holoviews, panel, bokeh, jupyter_bokeh
+- **Build:** hatchling, via uv
+- **Test:** pytest, ruff, and coverage, in the workspace `dev` group
 
 ## Configuration
 
 | What | Where |
 |------|-------|
-| Version, deps, entry points | `conda-recipe/meta.yaml` (single source of truth) |
-| Setuptools wiring | `setup.py` (reads meta.yaml) |
-| Package data manifest | `pyswark/package.data.yaml` |
-| Sphinx docs config | `rtd/source/conf.py` (reads version from meta.yaml) |
-| CI environments | `ci/test-env-requirements.yml`, `ci/rtd-env-requirements.yml` |
+| Version, deps, entry points | `pyswark-package/pyproject.toml` (single source of truth) |
+| Workspace lockfile, pytest, ruff | root `pyproject.toml` and `uv.lock` |
+| Package data | files under `pyswark-package/src/pyswark/`, including `data/` and `package.data.yaml` |
+| Sphinx docs config | `rtd/source/conf.py` (reads version from `pyswark-package/pyproject.toml`) |
+| CI | `.github/workflows/ci.yml` and `.github/workflows/release.yml` |

@@ -1,35 +1,33 @@
 ---
 description: Environment setup for running pyswark tests and code
-globs: pyswark-lib/**
+globs: "{pyproject.toml,Makefile,AGENTS.md,pyswark-package/**,tests/**,scripts/**,.github/**}"
 alwaysApply: false
 ---
 
 # pyswark environment
 
-When running tests, scripts, or any Python code in `pyswark-lib/`:
+When running tests, scripts, or any Python code in this repository:
 
-1. **Activate the conda environment:**
+1. **Use the workspace virtualenv.** From the repository root:
+
    ```bash
-   conda activate test-env
+   make sync
    ```
 
-2. **Set the working directory** to `pyswark-lib/` so that `pyswark` is importable:
+   That creates `.venv` for code and tests and `.venv-ide` for notebooks. Imports come from the editable install. Do not set `PYTHONPATH`. Do not `pip install` into either environment.
+
+2. **Run unit tests:**
+
    ```bash
-   cd pyswark-lib
-   ```
-   Alternatively, add it to `PYTHONPATH`:
-   ```bash
-   export PYTHONPATH="$PWD/pyswark-lib:$PYTHONPATH"
+   make test
    ```
 
-3. **Run tests:**
+   Google Drive integration tests stay local: `make test-integration`.
+
+3. **Build docs:**
+
    ```bash
-   make test        # unit tests with coverage
+   make docs-html
    ```
 
-4. **Build docs:**
-   ```bash
-   make docs-html   # builds Sphinx HTML and opens in browser
-   ```
-
-Always activate `test-env` before any shell command that imports pyswark.
+Use `.venv/bin/python` or `uv run` for any command that imports pyswark. Version and dependencies live in `pyswark-package/pyproject.toml`.

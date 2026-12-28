@@ -117,8 +117,8 @@ class TestRunnerWithStateWithGlueDb( RunnerMixin, unittest.TestCase ):
 class TestRunnerResolvesStringRefs( unittest.TestCase ):
     """String workflow/state refs are resolved via pyswark.core.io (python://)."""
 
-    URI_WORKFLOW = 'python://pyswark.tests.unittests.workflow.test_runner.WORKFLOW_FOR_URI_TEST'
-    URI_STATE    = 'python://pyswark.tests.unittests.workflow.test_runner.STATE_FOR_URI_TEST'
+    URI_WORKFLOW = 'python://workflow.test_runner.WORKFLOW_FOR_URI_TEST'
+    URI_STATE    = 'python://workflow.test_runner.STATE_FOR_URI_TEST'
 
     def test_run_resolves_string_refs( self ):
         runner = Runner( workflow=self.URI_WORKFLOW, state=self.URI_STATE )
@@ -142,8 +142,8 @@ class TestRunnerSerDes( unittest.TestCase ):
 
     def test_ser_des_with_string_refs( self ):
         runner = Runner(
-            workflow = 'python://pyswark.tests.unittests.workflow.test_runner.WORKFLOW_FOR_URI_TEST',
-            state    = 'python://pyswark.tests.unittests.workflow.test_runner.STATE_FOR_URI_TEST',
+            workflow = 'python://workflow.test_runner.WORKFLOW_FOR_URI_TEST',
+            state    = 'python://workflow.test_runner.STATE_FOR_URI_TEST',
         )
         ser = runner.toJson()
         des = ser_des.fromJson( ser )

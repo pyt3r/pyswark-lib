@@ -38,8 +38,8 @@ mental model. Do not introduce raw dicts where a model would clarify intent.
 
 ## 5. Single source of truth for metadata
 
-Version, dependencies, and entry points live in `conda-recipe/meta.yaml`. `setup.py`
-and Sphinx `conf.py` read from it. Never duplicate this information.
+Version, dependencies, and entry points live in `pyswark-package/pyproject.toml`.
+Sphinx `conf.py` reads that file. Never duplicate this information.
 
 ## 6. Boring technology, composed well
 

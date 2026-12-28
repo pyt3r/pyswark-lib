@@ -21,8 +21,8 @@ of the capabilities.
 
 ### Installation path
 
-1. **Conda install** (primary): `conda install -c pyt3r pyswark`
-2. **Pip install** (secondary): from source via `setup.py`
+1. **Pip install**: `pip install pyswark`
+2. **From a checkout**: `make sync` (uv workspace)
 3. **Verify**: `python -c "import pyswark; print(pyswark.__version__)"`
 
 ### Progressive learning journey
@@ -47,7 +47,7 @@ pyswark-entry-point  # runs pyswark.scripts.hello:world
 
 ## Success criteria
 
-- User can go from `conda install` to a working `api.read()` call in under 5 minutes
+- User can go from `pip install pyswark` to a working `api.read()` call in under 5 minutes
 - Each stage builds on the previous one without requiring backtracking
 - All examples in `getting_started.rst` run without modification on a fresh install
 
@@ -58,6 +58,6 @@ pyswark-entry-point  # runs pyswark.scripts.hello:world
 
 ## Dependencies
 
-- `conda-recipe/meta.yaml` must be up to date with all runtime dependencies
+- `pyswark-package/pyproject.toml` must list every runtime dependency
 - `rtd/source/getting_started.rst` must match current API surface
 - Example scripts in `examples/` must be runnable and sphinx-gallery compatible

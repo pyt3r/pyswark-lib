@@ -1,5 +1,6 @@
 from typing import Optional, Union
 from datetime import datetime
+import sqlalchemy
 import sqlmodel
 from sqlmodel import SQLModel, Relationship
 import pydantic
@@ -50,8 +51,10 @@ class InfoSQLModel( SQLModel, table=True ):
 
     id            : Optional[int] = sqlmodel.Field( default=None, primary_key=True )
     name          : str           = sqlmodel.Field( index=True, unique=True )  # Indexed for fast lookups
-    date_created  : datetime      = sqlmodel.Field( default=None, index=True )
-    date_modified : datetime      = sqlmodel.Field( default=None, index=True )
+    # SQLModel maps a plain datetime to UTCDateTime, which rejects the naive
+    # values this model has always stored. Keep the column naive.
+    date_created  : datetime      = sqlmodel.Field( default=None, index=True, sa_type=sqlalchemy.DateTime() )
+    date_modified : datetime      = sqlmodel.Field( default=None, index=True, sa_type=sqlalchemy.DateTime() )
 
     # Relationship back to Record (fully qualified path for cross-module resolution)
     record : Optional["pyswark.core.models.record.RecordSQLModel"] = Relationship( back_populates="info" )

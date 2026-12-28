@@ -1,0 +1,57 @@
+[project]
+name = "pyswark-lib"
+version = "0.1.0"
+description = "pyswark workspace. Shared baseline for the pyswark package."
+requires-python = ">=3.12"
+# Shared third-party baseline installed into the root .venv.
+# Package-specific libraries belong in that member's pyproject.toml.
+dependencies = []
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "ruff>=0.8",
+  "coverage>=7",
+]
+ide = [
+  "jupyter>=1.1.1",
+]
+docs = [
+  "sphinx>=5,<7",
+  "sphinx-rtd-theme>=2",
+  "sphinx-gallery>=0.15",
+  "roman>=4",
+  "rst2pdf>=0.100",
+  "matplotlib>=3",
+]
+
+[tool.uv.workspace]
+members = ["pyswark-package"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "pyswark-package/tests"]
+pythonpath = ["pyswark-package/tests"]
+# unittest classes in this tree are not all named Test*.
+python_classes = ["*"]
+addopts = "--ignore=pyswark-package/tests/integration"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["rtd/build"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+# The library uses spaces inside parentheses. Leave that style alone.
+ignore = ["E201", "E202"]
+
+# The existing library, tests, examples, and Sphinx config predate ruff.
+# This pass does not reformat them. New workspace files stay on the select set.
+[tool.ruff.lint.per-file-ignores]
+"pyswark-package/**" = ["E402", "E501", "E722", "E731", "E741", "F401", "F403", "F541", "F811", "F821", "F841", "I", "UP"]
+"examples/**" = ["E402", "E501", "I", "UP"]
+"rtd/**" = ["E501", "I", "UP"]

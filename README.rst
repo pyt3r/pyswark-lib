@@ -19,7 +19,7 @@ Documentation may be found on the `Read the Docs`_ page.
     * - docs
       - |docs|
     * - tests
-      - |build| |coverage|
+      - |build|
     * - package
       - |version| |platform|
 
@@ -27,32 +27,24 @@ Documentation may be found on the `Read the Docs`_ page.
     :target: `Read the Docs`_
     :alt: Docs
 
-.. |build| image:: https://img.shields.io/azure-devops/build/pyt3r/pyswark/6
+.. |build| image:: https://github.com/pyt3r/pyswark-lib/actions/workflows/ci.yml/badge.svg
     :alt: Build
-    :target: `Azure`_
+    :target: `GitHub Actions`_
 
-.. |coverage| image:: https://img.shields.io/azure-devops/coverage/pyt3r/pyswark/6
-    :alt: Coverage
-    :target: `Azure`_
-
-.. |version| image:: https://img.shields.io/conda/v/pyt3r/pyswark
+.. |version| image:: https://img.shields.io/pypi/v/pyswark
     :alt: Version
-    :target: `Anaconda Cloud`_
+    :target: `PyPI`_
 
-.. |platform| image:: https://img.shields.io/conda/pn/pyt3r/pyswark
-    :alt: Platform
-    :target: `Anaconda Cloud`_
-
-.. .. |downloads| image:: https://img.shields.io/conda/dn/pyt3r/pyswark
-..     :alt: Platform
-..     :target: `Anaconda Cloud`_
+.. |platform| image:: https://img.shields.io/pypi/pyversions/pyswark
+    :alt: Python
+    :target: `PyPI`_
 
 .. end badges
 
 .. links
 
-.. _Azure: https://dev.azure.com/pyt3r/pyswark/_build/latest?definitionId=6
-.. _Anaconda Cloud: https://anaconda.org/pyt3r/pyswark
+.. _GitHub Actions: https://github.com/pyt3r/pyswark-lib/actions
+.. _PyPI: https://pypi.org/project/pyswark/
 .. _Read the Docs: https://pyswark-lib.readthedocs.io/en/latest/
 
 .. end links
@@ -62,6 +54,6 @@ Give it a try:
 
 .. code-block:: bash
 
-    $ conda install pyswark -c pyt3r
+    $ pip install pyswark
 
 
