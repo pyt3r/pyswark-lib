@@ -24,10 +24,10 @@ Sphinx docs:
 make docs-html
 ```
 
-Open a pull request against `master`. CI runs ruff and pytest.
+Open a pull request against `master`. CI runs ruff, pytest under coverage, and prints the coverage report.
 
 ## Releases
 
-Every push to `master` runs the Release workflow. Set MAJOR.MINOR in `pyswark-package/pyproject.toml` with patch `0` before that merge. When the repository variable `PUBLIC_RELEASE` is `true`, Release publishes the wheel to PyPI as `MAJOR.MINOR.<UTC stamp>`. A manual run from another branch builds the wheel and publishes nothing.
+Every push to `master` runs the Release workflow. Set MAJOR.MINOR in `pyswark-package/pyproject.toml` with patch `0` before that merge. When the repository variable `PUBLIC_RELEASE` is `true`, Release publishes the wheel to PyPI as `MAJOR.MINOR.<UTC stamp>` and creates the matching `vMAJOR.MINOR.<stamp>` GitHub tag and release. A manual run from another branch builds the wheel and publishes nothing.
 
-PyPI trusted publishing uses the GitHub `pypi` environment. `pyswark` is not on PyPI until that environment and `PUBLIC_RELEASE` are set on the repository.
+PyPI trusted publishing uses the GitHub `pypi` environment.

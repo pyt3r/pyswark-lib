@@ -19,7 +19,7 @@ Documentation may be found on the `Read the Docs`_ page.
     * - docs
       - |docs|
     * - tests
-      - |build|
+      - |build| |coverage|
     * - package
       - |version| |platform|
 
@@ -29,6 +29,10 @@ Documentation may be found on the `Read the Docs`_ page.
 
 .. |build| image:: https://github.com/pyt3r/pyswark-lib/actions/workflows/ci.yml/badge.svg
     :alt: Build
+    :target: `GitHub Actions`_
+
+.. |coverage| image:: https://img.shields.io/endpoint?url=https://pyt3r.github.io/pyswark-lib/coverage.json
+    :alt: Coverage
     :target: `GitHub Actions`_
 
 .. |version| image:: https://img.shields.io/pypi/v/pyswark
