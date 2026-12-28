@@ -132,7 +132,7 @@ PYTHON_DATA = [1,2,3]
 class LocalTestCasePython( unittest.TestCase ):
 
     def test_python( self ):
-        from pyswark.tests.unittests.core import test_io
+        from core import test_io
 
         mode = "python"
         path = f'{ test_io.__name__}.PYTHON_DATA'
@@ -147,7 +147,7 @@ class LocalTestCasePython( unittest.TestCase ):
         self.assertListEqual( PYTHON_DATA, data )
 
     def test_python_read(self):
-        from pyswark.tests.unittests.core import test_io
+        from core import test_io
 
         uri = f"python://{ test_io.__name__}.PYTHON_DATA"
         data = api.read(uri,)

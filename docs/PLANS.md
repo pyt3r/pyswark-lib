@@ -7,9 +7,9 @@
 1. **Documentation completeness** — Ensure all public modules have docstrings
    compatible with Sphinx autodoc. Tracked in `QUALITY_SCORE.md`.
 
-2. **Modernize packaging** — Add `pyproject.toml` as the primary metadata source
-   while maintaining conda-build compatibility. See `references/uv-llms.txt` and
-   tech debt TD-001.
+2. **Packaging** — Done. The uv workspace and `pyswark-package/pyproject.toml` are
+   the metadata source, and release publishes a wheel to PyPI. TD-001 is resolved.
+   See `references/uv-llms.txt`.
 
 3. **Public API clarity** — Add `__all__` declarations to key `__init__.py` files
    so the importable surface is explicit. Tech debt TD-002.

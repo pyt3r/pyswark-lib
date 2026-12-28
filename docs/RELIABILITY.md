@@ -4,13 +4,14 @@
 
 ### Unit tests
 
-Located in `pyswark/tests/unittests/`. Run with:
+Located in `pyswark-package/tests/`. Run with:
 
 ```bash
 make test
 ```
 
-Coverage is collected via `coverage` (included as a runtime dependency in meta.yaml).
+`coverage` is a workspace dev dependency. `make test` runs pytest and does not
+write a coverage report unless you invoke `coverage` yourself.
 
 Unit tests should:
 - Be fast (no network, no filesystem side effects)
@@ -20,7 +21,7 @@ Unit tests should:
 
 ### Integration tests
 
-Located in `pyswark/tests/integration/`. These test real I/O paths:
+Located in `pyswark-package/tests/integration/`. These test real I/O paths:
 - Local file read/write cycles
 - GlueDb persistence round-trips
 - Sekrets credential resolution (requires credentials on disk)
@@ -72,7 +73,7 @@ Verbosity is controlled via `api.setVerbosity()`.
 pyswark is a library, not a service, so observability is lightweight:
 
 - **Logging:** via `util.log`, controllable per-operation verbosity
-- **Test coverage:** collected by `make test`, viewable in `htmlcov/`
+- **Unit tests:** `make test` runs pytest over `pyswark-package/tests` (integration tests excluded)
 - **Sphinx-gallery:** example execution during doc builds catches regressions
 
 ## Incident response
@@ -81,4 +82,4 @@ For a personal library, "incidents" are typically:
 1. A test failure after a change — fix the test or the code, not the test
 2. A broken example — update the example to match current API
 3. A credential error — check sekrets hub configuration
-4. A dependency breakage — pin the dependency version in meta.yaml
+4. A dependency breakage — tighten the dependency range in `pyswark-package/pyproject.toml` and refresh `uv.lock`

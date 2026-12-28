@@ -7,7 +7,6 @@ work to fix). Address high-impact / low-effort items first.
 
 | ID | Area | Description | Impact | Effort | Logged |
 |----|------|-------------|--------|--------|--------|
-| TD-001 | packaging | No `pyproject.toml`; relies on `setup.py` + `meta.yaml`. Modern tooling (pip, uv) expects pyproject.toml. | Medium | Medium | 2026-04 |
 | TD-002 | core.io | Empty `__init__.py` files across subpackages make public API surface unclear; no `__all__` declarations. | Medium | Low | 2026-04 |
 | TD-003 | tests | Integration tests require external service access (Google Drive, etc.) with no mock fallback. | Medium | Medium | 2026-04 |
 | TD-004 | docs | Sphinx docs reference `autodoc` but some modules lack docstrings on public functions. | Low | Low | 2026-04 |
@@ -18,7 +17,7 @@ work to fix). Address high-impact / low-effort items first.
 
 | ID | Area | Description | Resolution | Date |
 |----|------|-------------|------------|------|
-| — | — | (none yet) | — | — |
+| TD-001 | packaging | No `pyproject.toml`; relied on `setup.py` + `meta.yaml`. | uv workspace, hatchling, and `pyswark-package/pyproject.toml`. Conda and Azure Pipelines removed. | 2026-12-28 |
 
 ## Process
 

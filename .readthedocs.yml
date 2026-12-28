@@ -1,26 +1,21 @@
-# .readthedocs.yml
 # Read the Docs configuration file
 # See https://docs.readthedocs.io/en/stable/config-file/v2.html for details
 
-# Required
 version: 2
 
 build:
-  os: ubuntu-22.04
+  os: ubuntu-24.04
   tools:
-    python: "mambaforge-22.9"
+    python: "3.12"
+  jobs:
+    pre_install:
+      - pip install uv
+    install:
+      - uv export --frozen --no-dev --group docs --no-emit-workspace -o "$READTHEDOCS_VIRTUALENV_PATH/requirements.txt"
+      - pip install -r "$READTHEDOCS_VIRTUALENV_PATH/requirements.txt"
+      - pip install ./pyswark-package
 
-# Build documentation in the rtd/ directory with Sphinx
 sphinx:
   configuration: rtd/source/conf.py
 
-# Build documentation with MkDocs
-#mkdocs:
-#  configuration: mkdocs.yml
-
-# Optionally build your docs in additional formats such as PDF and ePub
 formats: all
-
-# Adding conda envitonment
-conda:
-  environment: ci/rtd-env-requirements.yml

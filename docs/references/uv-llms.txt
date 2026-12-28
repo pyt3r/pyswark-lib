@@ -6,10 +6,14 @@ relevant to pyswark's potential migration from setuptools+conda to modern toolin
 
 CURRENT STATE
 -------------
-pyswark currently uses:
-- setuptools (setup.py) for pip-installable builds
-- conda-build (meta.yaml) for conda distribution
-- No pyproject.toml exists (tracked as TD-001 in tech-debt-tracker.md)
+pyswark uses a uv workspace. TD-001 is resolved.
+
+- Root `pyproject.toml` is the workspace (`package = false`) and owns `uv.lock`, pytest, and ruff
+- `pyswark-package/pyproject.toml` is the hatchling distribution named `pyswark`
+- `scripts/stage.py` stamps `MAJOR.MINOR.<UTC stamp>` for the PyPI release
+- Conda (`conda-recipe/`, `setup.py`, Azure Pipelines) is gone
+
+The notes below are the reference that informed that migration.
 
 UV OVERVIEW
 -----------
