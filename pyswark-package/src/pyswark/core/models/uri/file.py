@@ -1,6 +1,7 @@
 import os
 import pathlib
 from typing import ClassVar
+
 from pydantic import Field
 
 from pyswark.core.models.uri import interface, ext
@@ -25,18 +26,18 @@ class ModelRelative( interface.Model ):
     SCHEME  : ClassVar = InputsRelative.SCHEME
 
     @property
-    def Path(self):
+    def Path( self ):
         path = str( super().Path )
         if path.startswith( os.sep ):
-            return pathlib.Path( path[len(os.sep):] )
+            return pathlib.Path( path[ len( os.sep ): ])
         return path
 
     @property
-    def fsspec(self):
+    def fsspec( self ):
         return self.path
 
     @property
-    def Ext(self):
+    def Ext( self ):
         return ext.Ext( name=self.Path.name )
 
 class ModelAbsolute( interface.Model ):
@@ -45,16 +46,16 @@ class ModelAbsolute( interface.Model ):
     SCHEME  : ClassVar = InputsAbsolute.SCHEME
 
     @property
-    def Path(self):
+    def Path( self ):
         Path = super().Path
         return Path
 
     @property
-    def fsspec(self):
+    def fsspec( self ):
         return self.path
 
     @property
-    def Ext(self):
+    def Ext( self ):
         return ext.Ext( name=self.Path.name )
 
 
@@ -72,4 +73,4 @@ class ModelGuess( interface.Model ):
         if uri.startswith(( f'{ prefix }/', f'{ prefix }{ os.sep }' )):
             klass = ModelAbsolute
 
-        return klass( f'{ klass.SCHEME }:{ uri[len(prefix):] }' )
+        return klass( f'{ klass.SCHEME }:{ uri[ len(prefix): ] }' )

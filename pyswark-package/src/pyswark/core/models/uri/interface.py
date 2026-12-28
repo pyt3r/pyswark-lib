@@ -1,7 +1,8 @@
-import re
 import os
 import pathlib
+import re
 from typing import ClassVar, Union
+
 from pydantic import Field, field_validator
 
 from pyswark.core.models import xputs, function
@@ -53,52 +54,52 @@ class Model( function.FunctionModel ):
         # '_target' exists solely for the new format: schema://@username/path/to/file, where @ is a prefix before the username
         target = d.pop( '_target', None )
         if target and not d.get( 'username' ):
-            d['username'] = target
+            d[ 'username' ] = target
         return Outputs( **d )
 
     @property
-    def scheme(self):
+    def scheme( self ):
         return self._getProperty( 'scheme' )
 
     @property
-    def username(self):
+    def username( self ):
         return self._getProperty( 'username' )
 
     @property
-    def password(self):
+    def password( self ):
         return self._getProperty( 'password' )
 
     @property
-    def host(self):
+    def host( self ):
         return self._getProperty( 'host' )
 
     @property
-    def port(self):
+    def port( self ):
         return self._getProperty( 'port' )
 
     @property
-    def Path(self):
+    def Path( self ):
         path = self._getProperty( 'path' )
         if path:
             return pathlib.Path( path ) # cleans up duplicate slashes, i.e. ///path/to///file//
 
     @property
-    def path(self):
+    def path( self ):
         return str( self.Path ) if self.Path else None
 
     @property
-    def query(self):
+    def query( self ):
         return self._getProperty( 'query' )
 
     @property
-    def fragment(self):
+    def fragment( self ):
         return self._getProperty( 'fragment' )
 
     def _getProperty( self, name ):
         model = self.getModel()
         return getattr( model.outputs, name )
 
-    def getModel(self):
+    def getModel( self ):
         return self._getModel( self.inputs.uri )
 
     @classmethod
@@ -106,11 +107,11 @@ class Model( function.FunctionModel ):
         return cls( uri )
 
     @property
-    def Ext(self):
+    def Ext( self ):
         return self._getProperty( 'Ext' )
 
     @property
-    def fsspec(self):
+    def fsspec( self ):
         """
         Define representation for fsspec:
          - scheme://username:password@domain.com:8080/my path/to/a page?query=value#section
@@ -122,7 +123,7 @@ class InputsWithUriPatch( Inputs ):
     uri    : str
     SCHEME : ClassVar = ''
 
-    @field_validator( 'uri' )
+    @field_validator( 'uri' ) 
     def uriPatch( cls, uri ):
         """ allows for schemes with less slashes, i.e. scheme:/path/to/file """
         return cls.patch( uri, cls.SCHEME )

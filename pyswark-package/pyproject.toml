@@ -15,11 +15,11 @@ dependencies = [
   "pyarrow>=14",
   "sqlmodel>=0.0.14",
   "sqlalchemy>=2",
-  "fsspec>=2024.2",
+  "fsspec>=2026.9.0",
   "pydrive2[fsspec]>=1.19",
   "requests>=2",
   "aiohttp>=3",
-  "aenum>=3.1",
+  "curl-cffi>=0.7",
   "beautifulsoup4>=4",
   "python-dateutil>=2.8",
   "holoviews>=1.18",
@@ -45,6 +45,9 @@ Issues = "https://github.com/pyt3r/pyswark-lib/issues"
 
 [project.scripts]
 pyswark-entry-point = "pyswark.scripts.hello:world"
+
+[project.entry-points."fsspec.specs"]
+python = "pyswark.lib.fsspec.python:PythonFileSystem"
 
 [build-system]
 requires = ["hatchling>=1.27"]

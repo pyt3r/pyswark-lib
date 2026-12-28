@@ -77,7 +77,7 @@ Create and use data catalogs:
    from pyswark.core.models import collection
 
    # Connect to existing catalog
-   db = api.read('pyswark://data/sma-example.gluedb')
+   db = api.read('pyswark://data/sma-example.pjson')
    print(db.getNames())  # ['JPM', 'BAC', 'kwargs']
 
    # Extract data by name
@@ -115,15 +115,15 @@ when ``persist=True``:
 
    # Create an initial catalog and save it
    db = Db()
-   db.post('pyswark://data/sma-example.gluedb', name='JPM')
-   api.write(db, 'file:./catalog.gluedb')
+   db.post('pyswark://data/sma-example.pjson', name='JPM')
+   api.write(db, 'file:./catalog.pjson')
 
    # Re-open with persist=True — auto-saves on exit
-   with Db.connect('file:./catalog.gluedb', persist=True) as db:
+   with Db.connect('file:./catalog.pjson', persist=True) as db:
        db.post(collection.Dict({'window': 60}), name='kwargs')
 
    # Changes are persisted
-   db = Db.connect('file:./catalog.gluedb')
+   db = Db.connect('file:./catalog.pjson')
    print(db.getNames())  # ['JPM', 'kwargs']
 
 
@@ -167,94 +167,45 @@ Work with validated time series data:
 6. Workflow Orchestration
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Orchestrate multi-step computations with automatic caching:
+Orchestrate multi-step computations with ``StepModel``, ``Workflow``, and
+``Executable``:
 
 .. code-block:: python
 
-   from pyswark.workflow.workflow import Workflow
+   from pyswark.core.models.primitive import Int
+   from pyswark.workflow.step.model import StepModel
    from pyswark.workflow.step import Step
-   from pyswark.workflow.state import State
-   from pyswark.lib.pydantic import base
+   from pyswark.workflow.workflow import Workflow
+   from pyswark.workflow.container import builder
+   from pyswark.workflow.executable.executable import Executable
 
-   # Define models with run() methods
-   class AddModel(base.BaseModel):
+   class AddModel(StepModel):
       a: int
       b: int
-      def run(self):
-         return {'sum': self.a + self.b}
+      def execute(self):
+         return self.Return({'c': Int(self.a + self.b)})
 
-   class MultiplyModel(base.BaseModel):
-      sum: int
+   class MultiplyModel(StepModel):
+      c: int
       factor: int
-      def run(self):
-         return {'product': self.sum * self.factor}
+      def execute(self):
+         return self.Return({'product': Int(self.c * self.factor)})
 
-   # Create workflow steps
-   step0 = Step(
-      model=AddModel,
-      inputs={'x': 'a', 'y': 'b'},      # state → model inputs
-      outputs={'sum': 'result'}          # model outputs → state
-   )
+   workflow = Workflow(steps=[
+      Step(model=AddModel, inputs={'x': 'a', 'y': 'b'}, outputs={'c': 'sum'}),
+      Step(model=MultiplyModel, inputs={'sum': 'c', 'z': 'factor'}, outputs={'product': 'final'}),
+   ])
 
-   step1 = Step(
-      model=MultiplyModel,
-      inputs={'result': 'sum', 'z': 'factor'},
-      outputs={'product': 'final'}
-   )
+   container = builder.Workflow(path='./add-multiply.gluedbc')
+   container.postInput('x.pjson', Int(2))
+   container.postInput('y.pjson', Int(3))
+   container.postInput('z.pjson', Int(4))
+   container.postOutput('sum.pjson')
+   container.postOutput('final.pjson')
+   container.postWorkflow(workflow)
 
-   workflow = Workflow(steps=[step0, step1])
+   Executable(path=container.path).run()
+   print(Executable(path=container.path).extractState(['final']))
 
-   # Initialize state with input data
-   inputData = {'x': 2, 'y': 3, 'z': 4}
-   state = State(backend=inputData)
-
-   # Run workflow - steps execute in order
-   result = workflow.run(state)
-   print(result)  # {'final': 20}  # (2+3)*4
-
-   # Workflows cache inputs/outputs - rerun skips unchanged steps
-   print(workflow.stepsRan)      # [0, 1] - both ran
-   print(workflow.stepsSkipped)  # []
-
-   # Second run with same inputs - steps are skipped!
-   # - workflow cached its previous results and sees no need to recompute
-   # - stepsRan / stepsSkipped accumulate across runs; they are not reset
-   state2 = State(backend=inputData)
-   workflow.run(state2)
-   print(workflow.stepsRan)      # [0, 1] - still from first run
-   print(workflow.stepsSkipped)  # [0, 1] - both skipped on the second run!
-
-
-7. Workflow Runner
-^^^^^^^^^^^^^^^^^^
-
-The :class:`~pyswark.workflow.runner.Runner` is the top-level entry point for
-running a workflow.  It pairs a ``Workflow`` and a ``State`` — given directly
-as instances or as ``python://module.path`` reference strings — runs them,
-and stashes the post-run artifacts for inspection and cheap ``rerun()``:
-
-.. code-block:: python
-
-   from pyswark.workflow.runner import Runner
-
-   # 1) Pass instances directly
-   runner = Runner(workflow=workflow, state=State(backend=inputData))
-   result = runner.run()
-   print(result)                              # {'final': 20}
-   print(runner.rerunWorkflow.stepsRan)       # [0, 1]
-
-   # Rerun against the cached state — all steps are skipped (idempotent)
-   runner.rerun()
-   print(runner.rerunWorkflow.stepsSkipped)   # [0, 1]
-
-   # 2) Or pass python:// refs — preferred for production entry points.
-   #    Each run() re-imports the refs, giving a fresh workflow and state.
-   runner = Runner(
-       workflow = 'python://mymodule.workflows.etl.WORKFLOW',
-       state    = 'python://mymodule.states.season.SEASON_2023',
-   )
-   runner.run()
-
-See the *Workflow Runner* gallery example and
-:doc:`/api/workflow` for full details.
+See :doc:`/api/workflow` for the container and executable APIs.
 

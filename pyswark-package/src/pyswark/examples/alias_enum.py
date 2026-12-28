@@ -19,8 +19,7 @@ def baseEnumBehavior():
 
 def patchedBehavior():
     # patched method .get()
-    guitarists = [
-        Guitarists.get( Guitarists.THE_GRATEFUL_DEAD ), # via enum
+    guitarists = [ Guitarists.get( Guitarists.THE_GRATEFUL_DEAD ), # via enum
         Guitarists.get( 'THE_GRATEFUL_DEAD' ),          # via enum name
         Guitarists.get( 'The Dead' ),                   # via alias 0
         Guitarists.get( 'The Grateful Dead' ),          # via alias 1

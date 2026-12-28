@@ -1,21 +1,24 @@
 from typing import Dict, ClassVar
+
 from pydantic import field_validator, Field
 
 from pyswark.lib.pydantic import base
+
 from pyswark.tensor import tensor
 
-_VALS = {
+
+_VALS = { 
     'tensor': tensor.Tensor,
     'vector': tensor.Vector,
     'matrix': tensor.Matrix,
-}
-_KEYS = {
+ }
+_KEYS = { 
     k: str for k in _VALS.keys() }
 
-_DICTS = {
-    k: Dict[ _KEYS[k], _VALS[k] ] for k in _VALS.keys() }
+_DICTS = { 
+    k: Dict[ _KEYS[ k], _VALS[ k] ] for k in _VALS.keys() }
 
-_FIELDS = {
+_FIELDS = { 
     k: Field( default_factory=lambda : {}, description=f'data for {k}' ) for k in _VALS.keys() }
 
 def _make_getattr( k ):
@@ -23,38 +26,38 @@ def _make_getattr( k ):
         return getattr( model, k )
     return _getattr
 
-_GETATTRS = {
+_GETATTRS = { 
     k: _make_getattr( k ) for k in _VALS.keys() }
 
 
 class TensorDict( base.BaseModel ):
     _KEY : ClassVar = 'tensor'
-    data : _DICTS[ _KEY] = _FIELDS[ _KEY]
+    data : _DICTS[ _KEY ] = _FIELDS[ _KEY ]
 
     def __init__( self, data=None ):
-        return super().__init__( data=data or {} )
+        return super().__init__( data=data or {})
 
-    def __getitem__(self, item):
-        f = _GETATTRS[ self._KEY]
-        return f( self.data[ item ] )
+    def __getitem__( self, item ):
+        f = _GETATTRS[ self._KEY ]
+        return f( self.data[ item ])
 
-    def __setitem__(self, key, val):
+    def __setitem__( self, key, val ):
         self.data, *_ = self._setItem( self.data, key, val, self._length )
 
-    def __len__(self):
+    def __len__( self ):
         return len( self.data )
 
-    def items(self):
-        return zip( self.keys(), self.values() )
+    def items( self ):
+        return zip( self.keys(), self.values( ))
 
-    def keys(self):
+    def keys( self ):
         return self.data.keys()
 
-    def values(self):
+    def values( self ):
         return self.data.values()
 
-    @field_validator( 'data', mode='before' )
-    def _parseData(cls, data):
+    @field_validator( 'data', mode='before' ) 
+    def _parseData( cls, data ):
 
         parsable = cls._parseSelf( data )
         parsable, parsed = ( False, None ) if ( parsable is None ) else parsable
@@ -85,8 +88,8 @@ class TensorDict( base.BaseModel ):
 
     @classmethod
     def _setItem( cls, data, key, val, length=None ):
-        Key = _KEYS[ cls._KEY]
-        Val = _VALS[ cls._KEY]
+        Key = _KEYS[ cls._KEY ]
+        Val = _VALS[ cls._KEY ]
 
         key = key if isinstance( key, Key ) else Key( key )
         val = val if isinstance( val, Val ) else Val( val )
@@ -101,15 +104,15 @@ class TensorDict( base.BaseModel ):
         """ abstract method for setItem validation """
 
     @property
-    def _length(self):
+    def _length( self ):
         """ abstract method for length """
 
 
 class VectorDict( TensorDict ):
     _KEY : ClassVar = 'vector'
-    data : _DICTS[ _KEY] = _FIELDS[ _KEY]
+    data : _DICTS[ _KEY ] = _FIELDS[ _KEY ]
 
 
 class MatrixDict( TensorDict ):
     _KEY : ClassVar = 'matrix'
-    data : _DICTS[ _KEY] = _FIELDS[ _KEY]
+    data : _DICTS[ _KEY ] = _FIELDS[ _KEY ]

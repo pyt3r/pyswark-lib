@@ -1,4 +1,5 @@
 import functools
+
 from pyswark.util.log import logger
 
 
@@ -29,9 +30,9 @@ class Kwargs( AbstractDecorator ):
     def decorate( cls, mode ):
         """ decorator factory for applying default kwargs """
 
-        def decorator(func):
+        def decorator( func ):
 
-            @functools.wraps(func)
+            @functools.wraps( func )
             def wrapper( slf, *a, **kw ):
                 name = slf.__class__.__name__
                 o    = cls( name, mode )
@@ -48,9 +49,9 @@ class Log( AbstractDecorator ):
     def decorate( cls, mode ):
         """ decorator factory for logger """
 
-        def decorator(func):
+        def decorator( func ):
 
-            @functools.wraps(func)
+            @functools.wraps( func )
             def wrapper( slf, *a, **kw ):
                 o = cls( mode )
                 msg = f"{ o.payload } uri='{slf.uri.inputs.uri}'..."

@@ -8,7 +8,8 @@ Key Features
 ------------
 
 - **Type-preserving serialization**: Serialize Pydantic models with embedded type information
-- **Enhanced BaseModel**: Standard base class for all pyswark models
+- **Enhanced BaseModel**: Standard base class for all pyswark models, including optional version families
+- **Locate**: Import a dotted path, including nested class qualnames
 - **Filesystem abstraction**: Unified file system access via fsspec
 - **Enum utilities**: Extended enum functionality with alias support
 
@@ -30,7 +31,23 @@ Base Models
 The ``base`` module provides enhanced Pydantic base classes.
 
 .. automodule:: pyswark.lib.pydantic.base
-   :members: BaseModel, ExtraForbidden, ExtraAllowed
+   :members: BaseModel
+   :undoc-members:
+   :show-inheritance:
+
+Version registry
+----------------
+
+.. automodule:: pyswark.lib.pydantic.registry
+   :members: ModelVersionRegistry, registry
+   :undoc-members:
+   :show-inheritance:
+
+Locate
+------
+
+.. automodule:: pyswark.lib.locate
+   :members: locate
    :undoc-members:
    :show-inheritance:
 
@@ -66,7 +83,7 @@ protocol support.
    :undoc-members:
    :show-inheritance:
 
-.. automodule:: pyswark.lib.fsspec.implementations
+.. automodule:: pyswark.lib.fsspec.python
    :members: PythonFileSystem, PythonFile
    :undoc-members:
    :show-inheritance:

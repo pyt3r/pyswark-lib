@@ -1,19 +1,19 @@
-from typing import Union, Any
-from pyswark.query import interface
 
-import pandas
 import numpy
+import pandas
+
+from pyswark.query import interface
 
 
 class Equals( interface.Equals ):
     
-    def __call__(self, value, records=None):
+    def __call__( self, value, records=None ):
         return value == self.inputs
 
 
 class OneOf( interface.OneOf ):
 
-    def __call__(self, value, records=None):
+    def __call__( self, value, records=None ):
         return value.isin( self.inputs )
 
 
@@ -22,14 +22,14 @@ class Query( interface.Query ):
     
     def all( self, records: pandas.DataFrame, params ):
         """ records must meet all param criteria """
-        indices = pandas.Series( numpy.ones( len(records), dtype=bool ))
+        indices = pandas.Series( numpy.ones( len( records ), dtype=bool ))
         for key, condition in params:
             indices &= condition( records[ key ], records )
         return indices
 
     def any( self, records: pandas.DataFrame, params ):
         """ records must meet any param criteria """
-        indices = pandas.Series( numpy.zeros( len(records), dtype=bool ))
+        indices = pandas.Series( numpy.zeros( len( records ), dtype=bool ))
         for key, condition in params:
             indices |= condition( records[ key ], records )
         return indices

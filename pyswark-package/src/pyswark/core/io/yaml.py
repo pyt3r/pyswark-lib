@@ -22,8 +22,8 @@ class YamlDocs( base.AbstractDataHandler ):
         return self.readStatic( fp, **kw )
 
     @staticmethod
-    def readStatic( data, **kw):
-        return list( yaml.safe_load_all( data ) )
+    def readStatic( data, **kw ):
+        return list( yaml.safe_load_all( data ))
 
     def _write( self, data, fp, **kw ):
         if isinstance( data, dict ):

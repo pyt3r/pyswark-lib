@@ -47,11 +47,13 @@ important architectural invariant in the codebase.
 
 | Module | Purpose |
 |--------|---------|
-| `lib.pydantic.base` | Shared Pydantic `BaseModel` with project defaults |
+| `lib.pydantic.base` | Shared Pydantic `BaseModel` with type-preserving serialization and optional version families |
 | `lib.pydantic.ser_des` | Type-preserving JSON: `toJson` / `fromJson` with embedded model paths |
-| `lib.aenum` | `AliasEnum` and `Alias` for registry patterns |
+| `lib.pydantic.registry` | Version-family registry used when deserializing versioned models |
+| `lib.locate` | Dotted-path importer used by serialization and the python filesystem |
+| `lib.aenum` | Stdlib `AliasEnum` and `Alias` for registry patterns |
 | `lib.enum` | Standard enum extensions |
-| `lib.fsspec` | Lower-level fsspec implementation registration |
+| `lib.fsspec` | Lower-level fsspec implementation registration, including the `python` protocol |
 
 ### core — Framework (L1)
 
@@ -60,7 +62,7 @@ important architectural invariant in the codebase.
 | `core.io.api` | Public API: `read()`, `write()`, `acquire()`, `isUri()`, `guess()` |
 | `core.io.iohandler` | `IoHandler(Extractor)` — normalizes URI, selects `DataHandler` |
 | `core.io.guess` | `Ext` / `Scheme` AliasEnums → handler class from extension or scheme |
-| `core.io.datahandler` | `DataHandler` enum maps names → import paths via `pydoc.locate` |
+| `core.io.datahandler` | `DataHandler` enum maps names → import paths via `pyswark.lib.locate` |
 | `core.io.base` | `AbstractDataHandler` — `UriModel`, fsspec `open`, logging, overwrite rules |
 | `core.io.decorate` | `Log` / `Kwargs` decorators for I/O operations |
 | `core.io.{df,json,yaml,python,url,text,string,...}` | Concrete format handlers |
@@ -76,7 +78,7 @@ important architectural invariant in the codebase.
 |---------|---------|
 | `gluedb` | Data catalog — named records (often URIs) in a persistent `.gluedb` file. `Db`, `Hub`, SQLModel views. |
 | `sekrets` | Credential hub — typed secrets resolved by protocol name. Built on GlueDb patterns. |
-| `workflow` | Cached multi-step pipelines — `Workflow`, `Step`, `State` with input/output comparison. |
+| `workflow` | Multi-step pipelines — `StepModel`, `Workflow`, `Executable`, and GlueDb containers. |
 | `tensor` | Validated numpy types — `Tensor`, `TensorFrame`, `TensorDict`. |
 | `ts` | Time series — `TsVector`, `DatetimeList`, timezone helpers. |
 | `query` | Structured querying — `Interface`, `DataFrameQuery`, model-based and native backends. |
@@ -87,7 +89,7 @@ important architectural invariant in the codebase.
 User calls api.read(uri)
   → IoHandler normalizes URI and DataHandler selection
     → guess.api(uri) builds UriModel, matches Ext or Scheme to handler class
-      → DataHandler.get(name) resolves import path via pydoc.locate
+      → DataHandler.get(name) resolves import path via pyswark.lib.locate
         → AbstractDataHandler._read() with UriModel + fsspec open
           → (if @username in URI) fix.py resolves credentials via sekrets
             → Returns deserialized data
@@ -109,7 +111,7 @@ User calls api.read(uri)
 From `pyswark-package/pyproject.toml` (authoritative source):
 
 - **Runtime:** Python ≥3.12, PyYAML, numpy, pandas, pyarrow, sqlmodel, sqlalchemy,
-  pydantic, fsspec, pydrive2, requests, aiohttp, aenum, beautifulsoup4, python-dateutil,
+  pydantic, fsspec, pydrive2, requests, aiohttp, curl-cffi, beautifulsoup4, python-dateutil,
   holoviews, panel, bokeh, jupyter_bokeh
 - **Build:** hatchling, via uv
 - **Test:** pytest, ruff, and coverage, in the workspace `dev` group

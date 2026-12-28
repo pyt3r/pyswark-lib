@@ -33,13 +33,14 @@ Quick start
 """
 
 from pyswark.lib.fsspec import fsspec as _fsspec
+
 from pyswark.core.fsspec import fix
 
 
-IMPLEMENTATIONS = {
+IMPLEMENTATIONS = { 
     **fix.IMPLEMENTATIONS,
     "pyswark": "pyswark.core.fsspec.implementations.PyswarkFileSystem",
-}
+ }
 [ _fsspec.register_implementation( *i ) for i in IMPLEMENTATIONS.items() ]
 
 

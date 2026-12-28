@@ -1,32 +1,44 @@
-import unittest
-from enum import Enum as _Enum
+from enum import Enum as StdEnum
 
-from pyswark.lib import enum
+import pytest
+from pyswark.lib.enum import Enum
 
 
-class TestIsInstanceRelationships(unittest.TestCase):
-    """Test isinstance relationships with pyswark.lib.enum.Enum."""
+class Status(Enum):
+    ACTIVE = 1
+    INACTIVE = 0
 
-    def test_isinstance_with_pyswark_enum(self):
-        """Test isinstance checks with pyswark.lib.enum.Enum."""
-        class TestEnum(enum.Enum):
-            A = 1
 
-        class TestStdEnum(_Enum):
-            A = 1
+def test_isinstance_matches_this_enum_and_the_stdlib():
+    class Plain(StdEnum):
+        A = 1
 
-        # pyswark.lib.enum.Enum instances
-        self.assertTrue(isinstance(TestEnum.A, enum.Enum))
-        self.assertFalse(isinstance(TestStdEnum.A, enum.Enum))
+    assert isinstance(Status.ACTIVE, Enum)
+    assert not isinstance(Plain.A, Enum)
+    assert isinstance(Status.ACTIVE, StdEnum)
+    assert isinstance(Plain.A, StdEnum)
 
-    def test_isinstance_with_standard_enum(self):
-        """Test isinstance checks with standard library enum.Enum."""
-        class TestEnum(enum.Enum):
-            A = 1
 
-        class TestStdEnum(_Enum):
-            A = 1
+def test_as_dict_is_name_to_value():
+    assert Status.asDict() == {"ACTIVE": 1, "INACTIVE": 0}
 
-        # Standard library enum.Enum instances
-        self.assertTrue(isinstance(TestEnum.A, _Enum))
-        self.assertTrue(isinstance(TestStdEnum.A, _Enum))
+
+def test_create_dynamically_sanitizes_names():
+    created = Enum.createDynamically({"a": 1, "123 this is my variable name": 2}, "Numbers")
+    assert created.a.value == 1
+    assert created._123_this_is_my_variable_name.value == 2
+    assert created.__name__ == "Numbers"
+
+
+def test_create_dynamically_rejects_names_that_collapse():
+    with pytest.raises(ValueError, match="_123_foo"):
+        Enum.createDynamically({"123 foo": 1, "_123_foo": 2})
+
+
+def test_as_python_code_round_trips():
+    code = Status.asPythonCode()
+    namespace: dict[str, object] = {}
+    exec(code, namespace)
+    rebuilt = namespace["MyStatus"]
+    assert rebuilt.ACTIVE.value == 1
+    assert rebuilt.INACTIVE.value == 0

@@ -1,6 +1,8 @@
 import json
 from typing import Union
+
 from pydantic import field_validator
+
 from pyswark.sekrets.models import base
 
 
@@ -19,7 +21,7 @@ class ClientJson( base.Sekret ):
     universe_domain             : str
 
     @classmethod
-    def fromAny( cls, data: Union[ str, dict, "ClientJson" ] ) -> "ClientJson":
+    def fromAny( cls, data: Union[ str, dict, "ClientJson" ]) -> "ClientJson":
         """Normalize str, dict, or ClientJson to a validated ClientJson instance."""
 
         if isinstance( data, str ):
@@ -42,11 +44,11 @@ class Sekret( base.Sekret ):
     use_service_account : bool
     client_json         : ClientJson
 
-    @field_validator( "client_json", mode="before" )
+    @field_validator( "client_json", mode="before" ) 
     def _client_json( cls, data ):
         return ClientJson.fromAny( data )
 
     def extract( self ):
         extracted = super().extract()
-        extracted['client_json'] = self.client_json.extract()
+        extracted[ 'client_json' ] = self.client_json.extract()
         return extracted

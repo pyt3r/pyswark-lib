@@ -7,23 +7,25 @@ and provides a :class:`Handler` registry for protocol-specific behaviour.
 import functools
 from pathlib import Path
 from typing import ClassVar, Optional
+
 from pydantic import Field, field_validator, model_validator
+
 from pyswark.lib.pydantic import base
 
-import pyswark.sekrets.api as sekrets_api
 import pyswark.core.io.api as io_api
-
 from pyswark.core.models.uri.base import UriModel
+
 import pyswark
+import pyswark.sekrets.api as sekrets_api
 
 
-IMPLEMENTATIONS = {
+IMPLEMENTATIONS = { 
     # Use pyswark's wrapped GDriveFileSystem so that paths opened via
     # fsspec.filesystem('gdrive2', ...) go through our subclass, which
     # can normalise paths relative to the sekret root.
-    'gdrive2': 'pyswark.core.fsspec.implementations.GDriveFileSystem',
+    'gdrive2': 'pyswark.core.fsspec.gdrive_implementations.GDriveFileSystem',
     'pyswark': 'pyswark.core.fsspec.implementations.PyswarkFileSystem',
-}
+ }
 
 
 def open( fn ):
@@ -98,23 +100,23 @@ class Handler( base.BaseModel ):
     Subclasses are registered in :attr:`HANDLERS` by scheme; :meth:`getHandler` returns
     the appropriate subclass (e.g. :class:`Gdrive2`) when the URI or scheme matches.
     """
-    HANDLERS : ClassVar[dict[str, str]] = {
+    HANDLERS : ClassVar[ dict[ str, str ] ] = { 
         'gdrive2': 'pyswark.core.fsspec.fix.Gdrive2',
         'pyswark': 'pyswark.core.fsspec.fix.Pyswark',
     }
-    uri      : Optional[UriModel] = Field( default=None )
-    scheme   : Optional[str] = Field( default=None )
-    username : Optional[str] = Field( default=None )
+    uri      : Optional[ UriModel ] = Field( default=None )
+    scheme   : Optional[ str ] = Field( default=None )
+    username : Optional[ str ] = Field( default=None )
 
     @classmethod
-    def getHandler(cls, uri=None, scheme=None, username=None, **kw):
+    def getHandler( cls, uri=None, scheme=None, username=None, **kw ):
         """Build a handler instance for the given *uri*, *scheme*, or *username*.
 
         If *uri* is provided, scheme and username are inferred from it. Returns a
         protocol-specific subclass (e.g. :class:`Gdrive2`) when the scheme is in
         :attr:`HANDLERS`, otherwise returns a base :class:`Handler`.
         """
-        if not any( [ uri, scheme, username ] ):
+        if not any([ uri, scheme, username]):
             raise ValueError( 'at least one of uri, scheme, or username must be provided' )
 
         handler = cls( uri=uri, scheme=scheme, username=username, **kw )
@@ -127,16 +129,16 @@ class Handler( base.BaseModel ):
             handler = Handler( uri=handler.uri, scheme=handler.scheme, username=handler.username )
             return handler
 
-    def __init__(self, uri=None, scheme=None, username=None, **kw):
+    def __init__( self, uri=None, scheme=None, username=None, **kw ):
         super().__init__( uri=uri, scheme=scheme, username=username )
 
-    @field_validator( 'uri', mode='before' )
-    def _uri(cls, uri):
+    @field_validator( 'uri', mode='before' ) 
+    def _uri( cls, uri ):
         if uri:
             return uri if isinstance( uri, UriModel ) else UriModel( uri )
 
-    @model_validator( mode='after' )
-    def _others(self):
+    @model_validator( mode='after' ) 
+    def _others( self ):
         if self.uri and not self.scheme:
             self.scheme = self.uri.scheme
         
@@ -155,7 +157,7 @@ class Handler( base.BaseModel ):
         """Return the full credential mapping from :mod:`pyswark.sekrets` for this handler."""
         return sekrets_api.get( self.username, self.scheme )
 
-    def getPath(self):
+    def getPath( self ):
         """Return the path component of the URI as a :class:`pathlib.Path`."""
         return Path( self.uri.path if self.uri else '' )
 
@@ -163,22 +165,22 @@ class Handler( base.BaseModel ):
 class Gdrive2( Handler ):
     """Handler for ``gdrive2://@username/path`` URIs; resolves path relative to sekret root."""
 
-    def getSekret(self):
+    def getSekret( self ):
         """Return credentials for GDrive, including the root ``path`` key required by the FS."""
         return self._getSekret()
 
-    def getPath(self):
+    def getPath( self ):
         """Return the full path: sekret root path joined with the URI path (leading slash stripped)."""
-        root = Path( self._getSekret().get( 'path', '' ) )
-        path = str( super().getPath() )
-        return root / path.lstrip('/')
+        root = Path( self._getSekret().get( 'path', '' ))
+        path = str( super().getPath( ))
+        return root / path.lstrip( '/' )
 
 
 class Pyswark( Handler ):
     """Handler for ``pyswark://path`` URIs; resolves path relative to the pyswark package root."""
 
-    def getPath(self):
+    def getPath( self ):
         """Return the relative path (leading slash stripped) for the PyswarkFileSystem."""
         root = Path( pyswark.__file__ ).parent
-        path = str( super().getPath() )
-        return root / path.lstrip('/')
+        path = str( super().getPath( ))
+        return root / path.lstrip( '/' )
