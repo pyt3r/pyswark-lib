@@ -1,7 +1,7 @@
 import random
 from pathlib import Path
 
-from pyswark.gluedb.container import builder
+from pyswark.gluedb.container import SimpleContainer
 
 
 def sample_payloads(names: str = "abc", seed: int = 42) -> dict[str, dict]:
@@ -15,12 +15,12 @@ def buildSimpleContainer(
     input_names: str = "abc",
     output_names: str = "d",
 ):
-    simple = builder.Simple(path=Path(parent) / container_name)
+    simple = SimpleContainer.create(Path(parent) / container_name)
 
     for name, payload in sample_payloads(input_names).items():
-        simple.post(f"{name}.json", payload)
+        simple.add_slot(f"{name}.json", payload)
 
     for name in output_names:
-        simple.post(f"{name}.pjson")
+        simple.add_slot(f"{name}.pjson")
 
     return simple

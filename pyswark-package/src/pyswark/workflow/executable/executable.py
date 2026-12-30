@@ -36,11 +36,6 @@ def _frame_used_cache( frame ) -> bool:
     return metrics is not None and metrics.status == ExecutionStatus.CACHE_HIT
 
 
-def _state_output_artifact_path( outputs_container, name: str ) -> Path:
-    io_model = outputs_container.ioHub.get_model( name )
-    return outputs_container.path / io_model.uri
-
-
 class Executable( Interface ):
     """Runtime wrapper around a persisted workflow container tree."""
 
@@ -160,7 +155,7 @@ class Executable( Interface ):
 
     def _extractState( self, executor, container=None, names=None ):
         container = container or self.getStateContainer().inputs
-        names     = names or container.getNames()
+        names     = names or container.names()
         futures   = { n: executor.submit( container.extract, n ) for n in names }
         wait( futures.values( ))
         return State({ n: futures[ n ].result() for n in names })
@@ -185,8 +180,7 @@ class Executable( Interface ):
             outputs   = {
                 name: obj
                 for name, obj in outputs.items()
-                if name in container.getNames()
-                and not _state_output_artifact_path( container, name ).exists()
+                if name in container and not container.slot_path( name ).exists()
             }
             if not outputs:
                 return []
@@ -238,7 +232,7 @@ class Executable( Interface ):
         return self.workflowContainer.framesContainer
 
     def tearDown( self ):
-        self.workflowContainer.tearDown()
+        self.workflowContainer.tear_down()
 
     def tree( self ):
         self.workflowContainer.tree()

@@ -8,7 +8,7 @@ from gluedb.container.helpers import buildSimpleContainer
 
 
 class StubContainer(BaseContainer):
-    def getNames(self):
+    def names(self):
         return self.ioHub.names()
 
     def extract(self, name):
@@ -27,7 +27,7 @@ def test_writes_gluedb_when_missing_and_hub_given(tmp_path):
     base = StubContainer(path=container_path, ioHub=simple.ioHub)
 
     assert gluedb_path.exists()
-    assert base.getNames() == ["a", "b", "c", "d"]
+    assert base.names() == ["a", "b", "c", "d"]
 
 
 def test_reads_gluedb_when_present_and_hub_not_given(tmp_path):
@@ -37,7 +37,7 @@ def test_reads_gluedb_when_present_and_hub_not_given(tmp_path):
 
     second = StubContainer(path=container_path)
 
-    assert second.getNames() == first.getNames()
+    assert second.names() == first.names()
 
 
 def test_invalid_extra_names_raise(tmp_path):
@@ -93,8 +93,9 @@ def test_teardown_removes_the_container_tree(tmp_path):
     simple = buildSimpleContainer(tmp_path)
     base = StubContainer(path=simple.path, ioHub=simple.ioHub)
 
-    base.tearDown()
+    base.tear_down()
 
+    assert base.ioHub._store is None
     assert not simple.path.exists()
 
 
@@ -115,3 +116,25 @@ def test_tree_prints_box_drawing_structure(tmp_path):
     assert "└── sample.db" in output
     assert "nested/" in output
     assert "child.txt" in output
+
+
+def test_base_container_cannot_be_instantiated(tmp_path):
+    simple = buildSimpleContainer(tmp_path)
+
+    with pytest.raises(TypeError, match="abstract"):
+        BaseContainer(path=simple.path)
+
+
+def test_legacy_io_file_name_is_ignored(tmp_path):
+    simple = buildSimpleContainer(tmp_path)
+
+    assert StubContainer(path=simple.path, ioFileName=None).names() == simple.names()
+
+
+def test_deprecated_names_still_work(tmp_path):
+    simple = buildSimpleContainer(tmp_path)
+
+    with pytest.warns(DeprecationWarning, match="names"):
+        assert simple.getNames() == simple.names()
+    with pytest.warns(DeprecationWarning, match="tear_down"):
+        simple.tearDown()

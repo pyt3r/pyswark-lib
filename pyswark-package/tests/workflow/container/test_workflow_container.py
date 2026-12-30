@@ -1,6 +1,5 @@
 import pytest
 from pyswark.lib.pydantic import base
-from pyswark.workflow.container import builder
 from pyswark.workflow.container.workflow import WorkflowContainer
 
 from workflow.container.helpers import buildWorkflowContainer
@@ -40,8 +39,8 @@ def test_layout_has_expected_nested_hubs(workflow_container):
 def test_after_builds_state_and_frames_containers(workflow_container):
     assert workflow_container.stateContainer is not None
     assert workflow_container.framesContainer is not None
-    assert workflow_container.stateContainer.getNames() == ["a", "b", "c", "d"]
-    assert workflow_container.framesContainer.getNames() == ["0", "1", "2"]
+    assert workflow_container.stateContainer.names() == ["a", "b", "c", "d"]
+    assert workflow_container.framesContainer.names() == ["0", "1", "2"]
 
 
 def test_validate_extracts_workflow_payload(workflow_container):
@@ -63,7 +62,25 @@ def test_post_frame_zero_and_output_d_round_trip(workflow_container):
 
 
 def test_missing_workflow_record_raises(tmp_path):
-    bad_workflow = builder.Workflow(path=tmp_path / "bad" / "example-workflow.gluedbc")
+    bad_workflow = WorkflowContainer.create(tmp_path / "bad" / "example-workflow.gluedbc")
 
     with pytest.raises(ValueError, match="workflow not found"):
         WorkflowContainer(path=bad_workflow.path)
+
+
+def test_workflow_container_reaches_state_slots(workflow_container):
+    workflow_container.post(OutputD(d=3), "d")
+
+    assert "d" in workflow_container
+    assert workflow_container.names() == ["a", "b", "c", "d"]
+    assert workflow_container.extract("d") == OutputD(d=3)
+    assert workflow_container.slot_path("d").name == "d.pjson"
+
+
+def test_tear_down_closes_nested_connections(workflow_container):
+    nested = workflow_container.stateContainer.inputs
+
+    workflow_container.tear_down()
+
+    assert nested.ioHub._store is None
+    assert not workflow_container.path.exists()

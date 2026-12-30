@@ -302,8 +302,8 @@ class StateSchema( base.BaseModel ):
         raise TypeError( "state must provide filter() or be a dict" )
 
     def _getNames( self, state ) -> list[ str ]:
-        if hasattr( state, "inputs" ) and hasattr( state.inputs, "getNames" ):
-            return list( state.inputs.getNames( ))
+        if hasattr( state, "inputs" ) and hasattr( state.inputs, "names" ):
+            return list( state.inputs.names( ))
         if hasattr( state, "getNames" ):
             return list( state.getNames( ))
         if hasattr( state, "backend" ) and isinstance( state.backend, dict ):

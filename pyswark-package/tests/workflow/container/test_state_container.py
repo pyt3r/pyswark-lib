@@ -11,17 +11,12 @@ class ModelD(base.BaseModel):
 
 
 @pytest.fixture
-def state_builder(tmp_path):
+def state(tmp_path):
     return buildStateContainer(tmp_path)
 
 
-@pytest.fixture
-def state(state_builder):
-    return state_builder.asContainer()
-
-
-def test_layout_has_state_hub_and_nested_gluedb(state_builder):
-    root = state_builder.path
+def test_layout_has_state_hub_and_nested_gluedb(state):
+    root = state.path
 
     assert (root / "state.db").exists()
     assert (root / "inputs.gluedbc" / "inputs.db").exists()
@@ -52,9 +47,8 @@ def test_post_unknown_raises(state):
 
 
 def test_post_and_extract_input_side(tmp_path):
-    builder_state = buildStateContainer(tmp_path, input_names="")
-    builder_state.postInput("a.json")
-    state = builder_state.asContainer()
+    state = buildStateContainer(tmp_path, input_names="")
+    state.add_input("a.json")
     payload = {"key": "a", "v": 99}
 
     state.post(payload, "a")

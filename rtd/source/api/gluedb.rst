@@ -16,8 +16,7 @@ GlueDb Class
 ------------
 
 .. autoclass:: pyswark.gluedb.db.Db
-   :members: extract, get_model, write
-   :inherited-members: Db
+   :members: write
    :show-inheritance:
 
 Looking up an unknown name raises ``RecordNotFoundError``, a ``KeyError``.
@@ -226,3 +225,29 @@ once when the block succeeds, whether the catalog is inline or in a file:
            catalog.merge(other)
 
        everything = gluedb_hub.combined()
+
+Containers
+----------
+
+A container is a directory of named files. ``create`` makes one, ``add_slot``
+declares a file, and ``post`` and ``extract`` write and read its value:
+
+.. code-block:: python
+
+   from pyswark.gluedb.container import SimpleContainer
+
+   with SimpleContainer.create('results.gluedbc') as results:
+       results.add_slot('summary.json', {'rows': 10})
+       results.add_slots(['a.json', 'b.json'])
+       results.post({'x': 1}, 'a')
+
+       print(results.names(), results.extract('summary'), results.slot_path('a'))
+
+.. autoclass:: pyswark.gluedb.container.simple.SimpleContainer
+   :members: add_slot, add_slots, names, extract, post
+
+.. autoclass:: pyswark.gluedb.container.base.BaseContainer
+   :members: create, names, extract, post
+
+.. autoclass:: pyswark.gluedb.container.base.Base
+   :members: slot_path, close, tear_down, tree

@@ -6,9 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pyswark.core import io
-from pyswark.workflow.container.builder import Frames, State, Workflow as WorkflowBuilder
-from pyswark.workflow.step.model import DEFAULT_STATE_SLOT_EXTENSION
+from pyswark.workflow.container.workflow import WorkflowContainer
 from pyswark.workflow.workflow import Workflow
 
 
@@ -28,21 +26,8 @@ def upgradeWorkflowContainer( path: str | Path, new_workflow: Workflow ) -> Path
     Path
         The container root path.
     """
-    root    = Path( path )
-    builder = WorkflowBuilder( path=root )
-    builder.validate()
-
-    workflow_uri = f"workflow.{DEFAULT_STATE_SLOT_EXTENSION}"
-    io.write( new_workflow, root / workflow_uri, overwrite=True )
-
-    frames_path = root / builder.ioHub.get_model( "frames" ).uri
-    frames      = Frames( path=frames_path )
-    frames.validate()
-    frames.ensureFrameSlots( new_workflow )
-
-    state_path = root / builder.ioHub.get_model( "state" ).uri
-    state      = State( path=state_path )
-    state.validate()
-    state.ensureOutputSlots( new_workflow.getStateSchema())
-
-    return root
+    with WorkflowContainer.create( path ) as container:
+        container._link( "workflow" ).write( new_workflow, overwrite=True )
+        container.framesContainer.ensure_frame_slots( new_workflow )
+        container.stateContainer.ensure_output_slots( new_workflow.getStateSchema())
+        return container.path

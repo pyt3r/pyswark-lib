@@ -1,30 +1,13 @@
 import random
 from pathlib import Path
 
-from pyswark.gluedb.container import builder as gluedb_builder
-from pyswark.workflow.container import builder
+from pyswark.workflow.container.state import StateContainer
+from pyswark.workflow.container.workflow import WorkflowContainer
 
 
 def sample_payloads(names: str = "abc", seed: int = 42) -> dict[str, dict]:
     rng = random.Random(seed)
     return {name: {"key": name, "v": rng.randint(1, 10_000)} for name in names}
-
-
-def buildSimpleContainer(
-    parent,
-    container_name: str = "sample.gluedbc",
-    input_names: str = "abc",
-    output_names: str = "d",
-):
-    simple = gluedb_builder.Simple(path=Path(parent) / container_name)
-
-    for name, payload in sample_payloads(input_names).items():
-        simple.post(f"{name}.json", payload)
-
-    for name in output_names:
-        simple.post(f"{name}.pjson")
-
-    return simple
 
 
 def buildStateContainer(
@@ -33,13 +16,13 @@ def buildStateContainer(
     input_names: str = "abc",
     container_name: str = "state.gluedbc",
 ):
-    state = builder.State(path=Path(parent) / container_name)
+    state = StateContainer.create(Path(parent) / container_name)
 
     for name, payload in sample_payloads(input_names).items():
-        state.postInput(f"{name}.json", payload)
+        state.add_input(f"{name}.json", payload)
 
     for name in output_names:
-        state.postOutput(f"{name}.pjson")
+        state.add_output(f"{name}.pjson")
 
     return state
 
@@ -52,20 +35,19 @@ def buildWorkflowContainer(
     state_input_names: str = "abc",
     container_name: str = "example-workflow.gluedbc",
 ):
-    workflow = builder.Workflow(path=Path(parent) / container_name)
+    workflow = WorkflowContainer.create(Path(parent) / container_name)
 
     for name, payload in sample_payloads(state_input_names).items():
-        workflow.postInput(f"{name}.json", payload)
+        workflow.add_input(f"{name}.json", payload)
 
     for name in state_output_names:
-        workflow.postOutput(f"{name}.pjson")
+        workflow.add_output(f"{name}.pjson")
 
     frames = None
     if frame_names is not None:
-        frames = builder.Frames(path=workflow.path / "frames.gluedbc")
-        for name in frame_names:
-            frames._postIo(f"{name}.pjson")
+        frames = workflow.framesContainer
+        frames.add_slots(f"{name}.pjson" for name in frame_names)
 
-    workflow.postWorkflow(workflow_obj)
+    workflow.set_workflow(workflow_obj)
 
     return workflow, frames

@@ -166,7 +166,7 @@ Orchestrate multi-step computations with ``StepModel``, ``Workflow``, and
    from pyswark.workflow.step.model import StepModel
    from pyswark.workflow.step import Step
    from pyswark.workflow.workflow import Workflow
-   from pyswark.workflow.container import builder
+   from pyswark.workflow.container.workflow import WorkflowContainer
    from pyswark.workflow.executable.executable import Executable
 
    class AddModel(StepModel):
@@ -186,13 +186,12 @@ Orchestrate multi-step computations with ``StepModel``, ``Workflow``, and
       Step(model=MultiplyModel, inputs={'sum': 'c', 'z': 'factor'}, outputs={'product': 'final'}),
    ])
 
-   container = builder.Workflow(path='./add-multiply.gluedbc')
-   container.postInput('x.pjson', Int(2))
-   container.postInput('y.pjson', Int(3))
-   container.postInput('z.pjson', Int(4))
-   container.postOutput('sum.pjson')
-   container.postOutput('final.pjson')
-   container.postWorkflow(workflow)
+   container = WorkflowContainer.create('./add-multiply.gluedbc', workflow)
+   container.add_input('x.pjson', Int(2))
+   container.add_input('y.pjson', Int(3))
+   container.add_input('z.pjson', Int(4))
+   container.add_output('sum.pjson')
+   container.add_output('final.pjson')
 
    Executable(path=container.path).run()
    print(Executable(path=container.path).extractState(['final']))

@@ -37,7 +37,7 @@ def test_post_string_fallback_stores_generic_sekret(payload, name, sekret):
     db.post(payload, name=name)
 
     assert db.extract(name)["sekret"] == sekret
-    assert isinstance(db.acquire(name), generic.Sekret)
+    assert isinstance(db.get_model(name), generic.Sekret)
 
 
 def test_post_multi_item_list_string_is_rejected():
