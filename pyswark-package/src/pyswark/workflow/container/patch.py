@@ -17,7 +17,7 @@ def upgradeWorkflowContainer( path: str | Path, new_workflow: Workflow ) -> Path
     Parameters
     ----------
     path
-        Workflow container root (``*.gluedbc``).
+        Workflow container root directory.
     new_workflow
         Replacement workflow definition (e.g. from ``left.appendWorkflow(right)``).
 

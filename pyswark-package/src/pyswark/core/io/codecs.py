@@ -135,4 +135,4 @@ register_format("text", read=_read_text, write=_write_text,
                 extensions=["html", "shtml", "py", "txt", "text", "tex"],
                 aliases=["file.text", "url"])
 register_format("db", read=_read_catalog, write=_write_catalog, local_path=True,
-                extensions=["db", "gluedb"], aliases=["db_catalog"])
+                extensions=["db"], aliases=["db_catalog"])

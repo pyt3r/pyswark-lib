@@ -66,56 +66,44 @@ Read and write data from any URI:
    io.write(df, 'file:./output.csv')
 
 
-3. Data Catalogs with GlueDb
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+3. Artifact Catalogs with Folio
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Create and use data catalogs:
-
-.. code-block:: python
-
-   from pyswark.core import io
-
-   # Connect to existing catalog
-   db = io.read('pyswark://data/sma-example.pjson')
-   print(db.names())  # ['JPM', 'BAC', 'kwargs']
-
-   # Extract data by name
-   jpm_data = db.extract('JPM')
-   kwargs   = db.extract('kwargs')
-
-
-   # Create a new catalog
-   from pyswark.gluedb import db
-   new_db = db.Db()
-   new_db.post('file:./ohlc-jpm.csv.gz', name='JPM')
-   new_db.post({'window': 60}, name='kwargs')
-
-   # Extract from a new catalog
-   new_jpm_data = new_db.extract('JPM')
-   new_kwargs   = new_db.extract('kwargs')
-
-   # persist the new catalog
-   from pyswark.core import io
-   io.write( new_db, 'file:./new.gluedb' )
-
-
-4. Persistence with Db.open
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-``Db.open()`` opens a ``.db``, ``.pjson``, ``.json``, or ``.yaml`` catalog and
-creates it when it is missing. A SQLite ``.db`` catalog saves each write
-immediately, and the other formats are written by ``db.save()``:
+Folio keeps the data and settings of a project in one catalog and returns
+each one by name. The :doc:`folio` guide covers it in full.
 
 .. code-block:: python
 
-   from pyswark.gluedb.db import Db
+   from pyswark.folio import Folio
 
-   with Db.open('catalog.db') as db:
-       db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
-       db.post({'window': 60}, name='kwargs')
+   folio = Folio()
+   folio.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')   # a link to a file
+   folio.post({'window': 60}, name='analysis')                # an inline value
 
-   with Db.open('catalog.db') as db:
-       print(db.names())  # ['JPM', 'kwargs']
+   print(folio.names())                 # ['JPM', 'analysis']
+   prices = folio.extract('JPM')        # a DataFrame
+   window = folio.extract('analysis')['window']
+
+
+4. Persistence with Folio.open
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``Folio.open()`` opens a ``.db``, ``.pjson``, ``.json``, or ``.yaml`` catalog
+and starts an empty one when the file is missing. A SQLite ``.db`` catalog
+saves each write immediately, and the other formats are written by
+``folio.save()``:
+
+.. code-block:: python
+
+   from pyswark.folio import Folio
+
+   with Folio.open('catalog.pjson') as folio:
+       folio.put('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
+       folio.put({'window': 60}, name='analysis')
+       folio.save()
+
+   with Folio.open('catalog.pjson') as folio:
+       print(folio.names())  # ['JPM', 'analysis']
 
 5. Time Series with DatetimeList and TsVector
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -186,7 +174,7 @@ Orchestrate multi-step computations with ``StepModel``, ``Workflow``, and
       Step(model=MultiplyModel, inputs={'sum': 'c', 'z': 'factor'}, outputs={'product': 'final'}),
    ])
 
-   container = WorkflowContainer.create('./add-multiply.gluedbc', workflow)
+   container = WorkflowContainer.create('./add-multiply', workflow)
    container.add_input('x.pjson', Int(2))
    container.add_input('y.pjson', Int(3))
    container.add_input('z.pjson', Int(4))

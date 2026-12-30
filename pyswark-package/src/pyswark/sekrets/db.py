@@ -1,10 +1,10 @@
 """A catalog that stores only secrets."""
 
-from pyswark.gluedb import db
+from pyswark import folio
 from pyswark.sekrets.models import base, generic
 
 
-class Db(db.Base):
+class Db(folio.Base):
     """A catalog of :class:`~pyswark.sekrets.models.base.Sekret` models.
 
     A dict, or JSON or YAML text, becomes a generic secret. Its ``name`` key

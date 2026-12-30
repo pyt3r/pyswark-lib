@@ -58,7 +58,7 @@ def _workflow_b() -> Workflow:
 
 
 def _build_container(parent: Path, workflow_obj: Workflow) -> Path:
-    workflow = WorkflowContainer.create(parent / "append-test.gluedbc")
+    workflow = WorkflowContainer.create(parent / "append-test")
     workflow.add_input("a.pjson", InputV(key="a", v=7))
     workflow.add_output("mid.pjson")
     workflow.add_output("final.pjson")

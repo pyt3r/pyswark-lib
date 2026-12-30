@@ -246,7 +246,7 @@ class StepFrame( Interface ):
         )
 
     def cacheOutputSlotUris( self ) -> dict[ str, str ]:
-        """GlueDb leaf URIs for this frame's state output slots (from ioDefs)."""
+        """Folio leaf URIs for this frame's state output slots (from ioDefs)."""
         uris: dict[ str, str ] = {}
         for model_key, state_name in self.step.outputs.items():
             if isStateRenameModel( self.step.model ) and self.step.renameIoByTarget:

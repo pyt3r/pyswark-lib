@@ -1,4 +1,4 @@
-from pyswark.gluedb import hub
+from pyswark.folio import hub
 from pyswark.sekrets.settings import Settings
 
 

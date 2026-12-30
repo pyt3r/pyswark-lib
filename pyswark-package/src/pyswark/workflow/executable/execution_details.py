@@ -21,7 +21,7 @@ from pyswark.util.execution import ExecutionStatus, RunStatus
 
 
 DETAILS_FILENAME = ".details.pjson"
-"""Hidden so the GlueDb container validation ignores the file at the workflow root."""
+"""Hidden so the Folio container validation ignores the file at the workflow root."""
 
 DETAIL_COLUMNS = [
     "i",

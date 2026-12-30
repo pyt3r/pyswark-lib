@@ -32,8 +32,8 @@ def test_layout_has_expected_nested_hubs(workflow_container):
 
     assert (root / "example-workflow.db").exists()
     assert (root / "workflow.pjson").exists()
-    assert (root / "state.gluedbc" / "state.db").exists()
-    assert (root / "frames.gluedbc" / "frames.db").exists()
+    assert (root / "state" / "state.db").exists()
+    assert (root / "frames" / "frames.db").exists()
 
 
 def test_after_builds_state_and_frames_containers(workflow_container):
@@ -62,7 +62,7 @@ def test_post_frame_zero_and_output_d_round_trip(workflow_container):
 
 
 def test_missing_workflow_record_raises(tmp_path):
-    bad_workflow = WorkflowContainer.create(tmp_path / "bad" / "example-workflow.gluedbc")
+    bad_workflow = WorkflowContainer.create(tmp_path / "bad" / "example-workflow")
 
     with pytest.raises(ValueError, match="workflow not found"):
         WorkflowContainer(path=bad_workflow.path)

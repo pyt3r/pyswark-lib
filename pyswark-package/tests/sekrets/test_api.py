@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from pyswark.core import io
-from pyswark.gluedb import hub as gluedb_hub
+from pyswark.folio import hub as folio_hub
 from pyswark.sekrets import api, settings
 
 from sekrets.helpers import build_toy_db
@@ -33,7 +33,7 @@ def test_pjson_write_materializes_file_backed_catalog(tmp_path):
 
 def test_hub_posts_pjson_catalog_and_extracts_names(toy_settings):
     _, toy = toy_settings
-    hub = gluedb_hub.Hub()
+    hub = folio_hub.Hub()
 
     hub.post(toy.TEST.uri, name=toy.TEST.name)
     extracted = hub.extract(toy.TEST.name)
@@ -72,7 +72,7 @@ def test_acquire_and_extract_return_stored_sekrets(toy_settings):
 
 @pytest.fixture
 def mocked_hub(monkeypatch):
-    hub = gluedb_hub.Hub()
+    hub = folio_hub.Hub()
     hub.post(build_toy_db(), name="TEST")
     monkeypatch.setattr(api, "getHub", lambda: hub)
     return hub

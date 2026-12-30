@@ -576,9 +576,9 @@ class Db(base.BaseModel):
         """Open the catalog at *path*, starting an empty one when it is missing.
 
         The extension picks the format: ``.pjson``, ``.json``, ``.yaml``, or
-        SQLite for ``.db`` and anything else. A ``.gluedb`` file may be SQLite
-        or JSON. SQLite catalogs save every write at once. Other formats load
-        into memory and reach the file on :meth:`save`.
+        SQLite for ``.db`` and anything else. SQLite catalogs save every
+        write at once. Other formats load into memory and reach the file on
+        :meth:`save`.
 
         A file saved by a subclass of this class opens as that subclass.
         Raises :class:`InvalidCatalogError` when the file is not a catalog.

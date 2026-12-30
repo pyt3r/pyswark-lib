@@ -82,9 +82,10 @@ sphinx_gallery_conf = {
     #'backreferences_dir': 'gen_modules/backreferences',
     # Modules for which function level galleries are created.
     'doc_module': (project),
-    # include all files in the examples_dirs, except __init__.py
+    # include all files in the examples_dirs, except __init__.py and the
+    # multi-file Folio project, which the Folio guide links to
     'filename_pattern': '/',
-    'ignore_pattern': '__init__\\.py',
+    'ignore_pattern': r'__init__\.py|[\\/]folio[\\/]',
 }
 
 

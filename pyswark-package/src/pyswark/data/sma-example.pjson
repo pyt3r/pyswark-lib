@@ -1,28 +1,21 @@
 {
-  "model": "pyswark.gluedb.db.Db",
+  "model": "pyswark.folio.folio.Folio",
   "contents": {
-    "url": "",
-    "datahandler": "pjson",
+    "catalogPath": null,
     "engine_url": "",
-    "persist": false,
     "records": [
       {
         "model": "pyswark.core.models.record.Record",
         "contents": {
           "info": {
             "name": "JPM",
-            "date_created": {
-              "data": "2025-12-31T00:00:00",
-              "dtype": "datetime64[s]"
-            },
-            "date_modified": {
-              "data": "2025-12-31T00:00:00",
-              "dtype": "datetime64[s]"
-            }
+            "date_created": "2025-05-01T00:00:00Z",
+            "date_modified": "2025-05-01T00:00:00Z"
           },
           "body": {
-            "model": "pyswark.gluedb.models.iomodel.IoModel",
-            "contents": "{\"uri\": \"pyswark:/data/ohlc-jpm.csv.gz\", \"datahandler\": \"\", \"kw\": {}, \"datahandlerWrite\": \"\", \"kwWrite\": {}}"
+            "version": null,
+            "model": "pyswark.folio.models.iomodel.IoModel",
+            "contents": "{\"uri\": \"pyswark://data/ohlc-jpm.csv.gz\", \"options\": {\"parse_dates\": [\"Date\"]}, \"metadata\": {\"symbol\": \"JPM\", \"frequency\": \"daily\"}}"
           },
           "id": 1
         }
@@ -32,18 +25,13 @@
         "contents": {
           "info": {
             "name": "BAC",
-            "date_created": {
-              "data": "2025-12-31T00:00:00",
-              "dtype": "datetime64[s]"
-            },
-            "date_modified": {
-              "data": "2025-12-31T00:00:00",
-              "dtype": "datetime64[s]"
-            }
+            "date_created": "2025-05-01T00:00:00Z",
+            "date_modified": "2025-05-01T00:00:00Z"
           },
           "body": {
-            "model": "pyswark.gluedb.models.iomodel.IoModel",
-            "contents": "{\"uri\": \"pyswark:/data/ohlc-bac.csv.gz\", \"datahandler\": \"\", \"kw\": {}, \"datahandlerWrite\": \"\", \"kwWrite\": {}}"
+            "version": null,
+            "model": "pyswark.folio.models.iomodel.IoModel",
+            "contents": "{\"uri\": \"pyswark://data/ohlc-bac.csv.gz\", \"options\": {\"parse_dates\": [\"Date\"]}, \"metadata\": {\"symbol\": \"BAC\", \"frequency\": \"daily\"}}"
           },
           "id": 2
         }
@@ -52,17 +40,12 @@
         "model": "pyswark.core.models.record.Record",
         "contents": {
           "info": {
-            "name": "kwargs",
-            "date_created": {
-              "data": "2026-01-02T00:00:00",
-              "dtype": "datetime64[s]"
-            },
-            "date_modified": {
-              "data": "2026-01-02T00:00:00",
-              "dtype": "datetime64[s]"
-            }
+            "name": "analysis",
+            "date_created": "2025-05-15T00:00:00Z",
+            "date_modified": "2025-05-15T00:00:00Z"
           },
           "body": {
+            "version": null,
             "model": "pyswark.core.models.collection.Dict",
             "contents": "{\"inputs\": [{\"model\": \"pyswark.core.models.collection.Tuple\", \"contents\": {\"inputs\": [{\"model\": \"pyswark.core.models.primitive.String\", \"contents\": {\"inputs\": \"window\"}}, {\"model\": \"pyswark.core.models.primitive.Int\", \"contents\": {\"inputs\": 60}}]}}]}"
           },

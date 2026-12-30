@@ -1,9 +1,9 @@
 """
 Cross-process re-entrant file lock and atomic-replace write helper.
 
-Locks coordinate read-modify-write on shared GlueDb catalogs when multiple
+Locks coordinate read-modify-write on shared Folio catalogs when multiple
 processes (e.g. parallel ``pyswark-exec-slim`` containers bind-mounting the same
-``arenas/<slug>.gluedbc``) mutate the same hub file. Within a single
+``arenas/<slug>``) mutate the same hub file. Within a single
 process, the same lock is re-entrant per thread; across processes it is
 exclusive via ``fcntl.flock``.
 

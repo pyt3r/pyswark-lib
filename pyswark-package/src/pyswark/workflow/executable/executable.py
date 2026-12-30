@@ -148,8 +148,8 @@ class Executable( Interface ):
         Return lazy state over the workflow state container.
 
         Slots are read from disk only when :meth:`~pyswark.workflow.state.Interface.extract`
-        is called (same usage as :class:`~pyswark.workflow.state.StateWithGlueDb`, but
-        backed by the executable's persisted ``state.gluedbc`` tree).
+        is called (same usage as :class:`~pyswark.workflow.state.StateWithFolio`, but
+        backed by the executable's persisted ``state`` tree).
         """
         return StateFromContainer( self.getStateContainer(), names=names )
 

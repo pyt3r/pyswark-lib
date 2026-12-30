@@ -1,7 +1,7 @@
 import pytest
 from pyswark.lib.pydantic import base
 from pyswark.workflow.executable.executable import Executable
-from pyswark.workflow.state import State, StateFromContainer, StateWithGlueDb
+from pyswark.workflow.state import State, StateFromContainer, StateWithFolio
 
 from workflow.executable.helpers import ModelD, buildExecutableContainer
 
@@ -81,14 +81,14 @@ def test_rename_returns_new_state_with_renamed_keys():
     assert renamed.mutable == state.mutable
 
 
-def test_state_with_gluedb_get_names_from_dict_init():
-    state = StateWithGlueDb(backend={"b": 2, "a": 1})
+def test_state_with_folio_get_names_from_dict_init():
+    state = StateWithFolio(backend={"b": 2, "a": 1})
 
     assert state.getNames() == ["a", "b"]
 
 
-def test_state_with_gluedb_extract_post_and_delete():
-    state = StateWithGlueDb(backend={"a": 1}, mutable=True)
+def test_state_with_folio_extract_post_and_delete():
+    state = StateWithFolio(backend={"a": 1}, mutable=True)
 
     assert state.extract("a") == 1
 

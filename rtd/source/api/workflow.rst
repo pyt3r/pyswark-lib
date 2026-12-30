@@ -10,9 +10,9 @@ Key Concepts
 - **StepModel**: Compute unit. ``execute()`` returns ``self.Return({...})``.
 - **Step**: Wires a model path to state input and output names.
 - **Workflow**: An ordered list of ``Step`` instances plus schema helpers.
-- **State**: A shared, named key-value store. Backends include ``State`` and ``StateWithGlueDb``.
+- **State**: A shared, named key-value store. Backends include ``State`` and ``StateWithFolio``.
 - **Executable**: Runs a persisted workflow container, including optional frame-cache reuse.
-- **Containers**: GlueDb trees for the workflow definition, state slots, and frame records.
+- **Containers**: Folio trees for the workflow definition, state slots, and frame records.
 
 StepModel
 ---------
@@ -42,7 +42,7 @@ State Classes
 -------------
 
 .. automodule:: pyswark.workflow.state
-   :members: Interface, State, StateWithGlueDb
+   :members: Interface, State, StateWithFolio
    :undoc-members:
    :show-inheritance:
 

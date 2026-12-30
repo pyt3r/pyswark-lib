@@ -14,7 +14,7 @@ def buildStateContainer(
     parent,
     output_names: str = "d",
     input_names: str = "abc",
-    container_name: str = "state.gluedbc",
+    container_name: str = "state",
 ):
     state = StateContainer.create(Path(parent) / container_name)
 
@@ -33,7 +33,7 @@ def buildWorkflowContainer(
     frame_names: str | None = "012",
     state_output_names: str = "d",
     state_input_names: str = "abc",
-    container_name: str = "example-workflow.gluedbc",
+    container_name: str = "example-workflow",
 ):
     workflow = WorkflowContainer.create(Path(parent) / container_name)
 

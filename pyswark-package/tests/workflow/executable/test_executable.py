@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pandas
 import pytest
-from pyswark.gluedb.container.base import BaseContainer
+from pyswark.folio.container.base import BaseContainer
 from pyswark.util.execution import ExecutionStatus
 from pyswark.workflow.executable.executable import Executable
 from pyswark.workflow.executable.execution_details import DETAILS_FILENAME, read_details
@@ -246,4 +246,4 @@ def test_tree_prints_container_layout(executable, capsys):
     executable.tree()
 
     captured = capsys.readouterr()
-    assert "workflow.pjson" in captured.out or "state.gluedbc" in captured.out
+    assert "workflow.pjson" in captured.out or "state" in captured.out

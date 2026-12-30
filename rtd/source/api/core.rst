@@ -167,7 +167,7 @@ Wrap plain Python values, including ``None``, in serializable models:
    :members: wrap, unwrap, can_wrap
 
 Any model with a zero-argument ``extract()`` method satisfies the
-``Extractor`` protocol, and GlueDb unwraps it when extracting a record.
+``Extractor`` protocol, and Folio unwraps it when extracting a record.
 
 .. automodule:: pyswark.core.extractor
    :members: Extractor, is_extractor
@@ -226,7 +226,7 @@ Database Models
 
 ``Db`` is a catalog of named records, held in memory or in a file. ``Db.open``
 and ``db.save`` handle SQLite (``.db``), typed JSON (``.pjson``), and plain
-``.json`` and ``.yaml``. See :doc:`gluedb` for the details.
+``.json`` and ``.yaml``. See :doc:`folio` for the details.
 
 .. code-block:: python
 
@@ -255,7 +255,7 @@ and ``db.save`` handle SQLite (``.db``), typed JSON (``.pjson``), and plain
 ``date_created``. Posting a duplicate name raises ``DuplicateRecordError``.
 ``post_many`` and ``put_many`` write their records in one batch.
 Subclasses set ``allowed_models`` and ``default_model`` and can override
-``to_model``, ``default_name``, and ``resolve_name``. See :doc:`gluedb` for an
+``to_model``, ``default_name``, and ``resolve_name``. See :doc:`folio` for an
 example. Older method names such as
 ``getNames`` and ``openCatalog`` still work with a deprecation warning.
 

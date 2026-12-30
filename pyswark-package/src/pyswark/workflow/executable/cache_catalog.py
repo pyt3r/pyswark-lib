@@ -1,8 +1,8 @@
 """
 Frame output cache catalog contract.
 
-GlueDb implementations (e.g. under arena ``CACHE.gluedbc``) store one child entry
-per frame signature; each entry is a flat simple container (``<Model>-<ver>-<inputs>.gluedbc``)
+Folio implementations (e.g. under arena ``CACHE``) store one child entry
+per frame signature; each entry is a flat simple container (``<Model>-<ver>-<inputs>``)
 with output slots at the entry root. Unit tests use in-memory subclasses of
 :class:`CacheCatalogInterface`.
 """
@@ -79,7 +79,7 @@ def cache_entry_name( signature ) -> str:
 
 def cache_entry_model_label( entry_hub_name: str ) -> str | None:
     """
-    Model class from a cache entry hub name (``cache_entry_name`` without ``.gluedbc``).
+    Model class from a cache entry hub name (``cache_entry_name`` without an extension).
 
     Names are ``<ModelClass>-<version>-<inputs>``; the model class may not contain ``-``.
     """

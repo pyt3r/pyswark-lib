@@ -1,0 +1,20 @@
+# Every artifact this project uses. Scripts ask for each one by name.
+JPM:
+  uri: data/jpm.csv
+  options:
+    parse_dates: [Date]
+  metadata:
+    symbol: JPM
+    frequency: daily
+
+BAC:
+  uri: data/bac.csv
+  options:
+    parse_dates: [Date]
+  metadata:
+    symbol: BAC
+    frequency: daily
+
+analysis:
+  tickers: [JPM, BAC]
+  window: 60

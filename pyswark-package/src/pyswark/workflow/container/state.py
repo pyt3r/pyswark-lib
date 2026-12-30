@@ -6,8 +6,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
-from pyswark.gluedb.container.base import BaseContainer, _stem
-from pyswark.gluedb.container.simple import SimpleContainer
+from pyswark.folio.container.base import BaseContainer, _stem
+from pyswark.folio.container.simple import SimpleContainer
 from pyswark.workflow.step.model import DEFAULT_STATE_SLOT_EXTENSION
 from pyswark.workflow.workflow import StateSchema
 
@@ -52,18 +52,18 @@ class StateContainer(BaseContainer):
 
     .. code-block:: text
 
-        state.gluedbc/
+        state/
         ├── state.db
-        ├── inputs.gluedbc/
+        ├── inputs/
         │   ├── inputs.db
         │   └── ...
-        └── outputs.gluedbc/
+        └── outputs/
             ├── outputs.db
             └── ...
     """
 
     _RESERVED: ClassVar[tuple[str, ...]] = ("inputs", "outputs")
-    _LAYOUT: ClassVar[tuple[str, ...]] = ("inputs.gluedbc", "outputs.gluedbc")
+    _LAYOUT: ClassVar[tuple[str, ...]] = ("inputs", "outputs")
 
     inputs: SimpleContainer | None = None
     outputs: SimpleContainer | None = None
