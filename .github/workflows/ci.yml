@@ -20,11 +20,14 @@ jobs:
       - run: uv run coverage run -m pytest
       - run: uv run coverage report
       - run: uv run coverage json -o coverage-report.json
+      - run: uv run coverage html -d htmlcov
       - run: python3 scripts/coverage_badge.py coverage-report.json coverage.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: coverage
-          path: coverage.json
+          path: |
+            coverage.json
+            htmlcov
           if-no-files-found: error
           retention-days: 7
 
@@ -46,7 +49,12 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: coverage
-          path: site
+          path: coverage-artifact
+      - name: Assemble coverage on the Pages site
+        run: |
+          mkdir -p site/coverage
+          cp coverage-artifact/coverage.json site/coverage.json
+          cp -a coverage-artifact/htmlcov/. site/coverage/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
