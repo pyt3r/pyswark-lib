@@ -1,19 +1,18 @@
 """
-Headless/headed browser HTTP fetch for pyswark.core.io.
+Headless/headed browser fetcher for :mod:`pyswark.core.io`.
 
-Used by :class:`pyswark.core.io.url.Url` when ``api.read('https://...', http_backend='browser')``
-is requested. Drives a real Chromium via `Patchright <https://github.com/Kaliiiiiiiiii-Vinyzu/patchright>`_
-(a Playwright fork with anti-detection patches for navigator.webdriver, CDP flags,
-and other automation leaks) so JS-rendered SPAs (FanDuel, DraftKings, etc.) hydrate
-before the HTML is captured.
+Importing this module registers :func:`fetch` as the ``"browser"`` fetcher::
 
-Opt-in only: missing ``patchright`` does not break ``import pyswark.core.io``.
-Install with ``uv pip install patchright`` and ``patchright install --with-deps chromium``;
-in the production stack this lives in the ``browser`` optional dependency group
-(see ``config/pyproject-defaults.toml``) and is baked into ``pyswark-exec-slim``.
+    from pyswark.core import io
+    from pyswark.util import http_browser
 
-In Docker, run headed Chromium inside ``Xvfb`` (``xvfb-run -a`` or
-``DISPLAY=:99``); FanDuel's PerimeterX wall is more permissive against headed.
+    html = io.read('https://example.com', transport={'fetcher': 'browser'})
+
+It drives a real Chromium via `Patchright <https://github.com/Kaliiiiiiiiii-Vinyzu/patchright>`_
+(a Playwright fork) so JavaScript-rendered pages hydrate before the HTML is
+captured. Install with ``uv pip install patchright`` and
+``patchright install --with-deps chromium``. In Docker, run headed Chromium
+inside ``Xvfb`` (``xvfb-run -a`` or ``DISPLAY=:99``).
 """
 
 from __future__ import annotations
@@ -21,6 +20,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from pyswark.core.io import register_fetcher
 from pyswark.util.log import logger
 
 
@@ -431,3 +431,6 @@ def _waitForJsonLd( page, type_value: str, timeout_ms: int ) -> None:
         arg     = needle,
         timeout = timeout_ms,
     )
+
+
+register_fetcher( "browser", fetch )

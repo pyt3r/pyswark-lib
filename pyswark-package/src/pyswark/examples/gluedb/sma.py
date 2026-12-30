@@ -6,19 +6,19 @@ import importlib.util
 def main():
 
     # connect to a db
-    from pyswark.core.io import api
+    from pyswark.core import io
     
-    db = api.read( 'pyswark:/data/sma-example.pjson' )
+    db = io.read( 'pyswark:/data/sma-example.pjson' )
 
     # view the names
-    print( db.getNames( ))
+    print( db.names())
 
     # get the record
     record = db.get( 'JPM' )
     print( record.body )
 
     # acquire the model
-    contents = record.acquire()
+    contents = record.to_model()
     print( type( contents ))
 
     # extract the data
@@ -33,45 +33,33 @@ def main():
     JPM  = db.extract( Enum.JPM )
 
     # get records by query
-    from sqlmodel import Session, select
+    from pyswark.core.models.record_filter import RecordFilter
 
-    sqlDb = db.asSQLModel()  # convert gluedb to sqlmodel
-    
-    with Session( sqlDb.engine ) as session:
-        recordsBefore2026 = session.exec(
-            select( sqlDb.RECORD )
-            .join( sqlDb.INFO )
-            .where( sqlDb.INFO.date_created < '2026-01-01' )).all()
+    before = db.query( where=RecordFilter( created_before='2026-01-01' ))
+    after  = db.query( where=RecordFilter( created_after='2026-01-01' ))
 
-        recordsAfter2026 = session.exec(
-            select( sqlDb.RECORD )
-            .join( sqlDb.INFO )
-            .where( sqlDb.INFO.date_created >= '2026-01-01' )).all()
+    print([ r.info.name for r in before ])  # ['JPM', 'BAC']
+    print([ r.info.name for r in after ])   # ['kwargs']
 
-        print([ r.asModel().info.name for r in recordsBefore2026])
-        # ['JPM', 'BAC']
-        print([ r.asModel().info.name for r in recordsAfter2026])
-        # ['kwargs']
-    
-    sqlDb.dispose() # dispose the sqlmodel engine to release the connection pool
+    db.close()
 
     # == create a new db ==
     from pyswark.gluedb import db
-    from pyswark.core.models import collection, primitive
+    from pyswark.core.models import wrap
 
     db = db.Db()
     db.post( 'pyswark:/data/ohlc-jpm.csv.gz', name=Enum.JPM )
     db.post( 'pyswark:/data/ohlc-bac.csv.gz', name='BAC' )
-    db.post( primitive.Int( "60.0" ), name='window' )
-    db.post( collection.Dict({ "window": 60 }), name='kwargs' )
+    db.post( wrap( 60 ), name='window' )
+    db.post( wrap({ "window": 60 }), name='kwargs' )
     db.delete( 'window' )
 
-    from pyswark.core.io.api import write
+    from pyswark.core.io import write
     write( db, 'file:./sma-example.pjson' ) if False else None
 
 
     # == analytics workflow ==
-    db = api.read( 'pyswark:/data/sma-example.pjson' )
+    db = io.read( 'pyswark:/data/sma-example.pjson' )
 
     # extract the data
     Enum   = db.enum

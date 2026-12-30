@@ -1,7 +1,8 @@
 import pytest
-from pyswark.core.io import http_browser
+from pyswark.core import io
+from pyswark.util import http_browser
 
-from core.io.helpers import make_playwright_stack
+from util.browser_helpers import make_playwright_stack
 
 
 @pytest.mark.parametrize(
@@ -312,3 +313,52 @@ def test_click_selector_miss_is_ignored(monkeypatch):
     out = http_browser.fetch("https://x", headless=True, click_selectors=["#gone"])
 
     assert out == "<rendered/>"
+
+
+def test_click_selectors_attempted_after_goto(monkeypatch):
+    sync_pw, _, _, _, page = make_playwright_stack()
+    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+
+    http_browser.fetch(
+        "https://example.com",
+        click_selectors=["#accept", "#dismiss"],
+    )
+
+    assert page.click.call_count == 2
+    page.click.assert_any_call("#accept", timeout=3000)
+    page.click.assert_any_call("#dismiss", timeout=3000)
+
+
+def test_retries_once_on_wait_selector_timeout(monkeypatch):
+    sync_pw, _, browser, _, page = make_playwright_stack("<html>ok</html>")
+    page.wait_for_selector.side_effect = [
+        TimeoutError("wait_for_selector timed out"),
+        None,
+    ]
+    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+
+    out = http_browser.fetch("https://example.com", wait_selector="#root")
+
+    assert out == "<html>ok</html>"
+    assert browser.new_context.call_count == 2
+    assert page.wait_for_selector.call_count == 2
+
+
+def test_does_not_retry_on_non_retryable_error(monkeypatch):
+    sync_pw, _, browser, _, page = make_playwright_stack()
+    page.wait_for_selector.side_effect = ValueError("bad selector")
+    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+
+    with pytest.raises(ValueError, match="bad selector"):
+        http_browser.fetch("https://example.com", wait_selector="#root")
+
+    assert browser.new_context.call_count == 1
+
+
+def test_importing_registers_the_browser_fetcher(monkeypatch):
+    sync_pw, *_ = make_playwright_stack("<html>rendered</html>")
+    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+
+    html = io.read("https://example.com", transport={"fetcher": "browser"})
+
+    assert html == "<html>rendered</html>"

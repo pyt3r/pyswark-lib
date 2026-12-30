@@ -51,7 +51,7 @@ Accessing the Secrets Database
    db = api.getDb('sgdrive2')
 
    # List available usernames
-   print(db.getNames())
+   print(db.names())
 
 Configuration
 -------------

@@ -105,7 +105,7 @@ def verbosity( level ):
     Examples
     --------
     >>> from pyswark.util.log import verbosity
-    >>> from pyswark.core.io import api as io
+    >>> from pyswark.core import io
     >>> 
     >>> # Most operations are quiet
     >>> with verbosity('WARNING'):
@@ -113,7 +113,7 @@ def verbosity( level ):
     ...     df2 = io.read('file:./data2.csv')  # No logging
     ... 
     >>> # But this one we want to see
-    >>> with verbosity('INFO'):
+    >>> with verbosity('DEBUG'):
     ...     df3 = io.read('file:./important.csv')  # Shows logging
     ... 
     >>> # Verbosity automatically restored to previous level

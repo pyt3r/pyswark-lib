@@ -1,56 +1,35 @@
 from typing import ClassVar
 
-from pyswark.core.io import api
+from pydantic import ValidationError
 
-from pyswark.gluedb import db # note the change from gluedb to core.models
+from pyswark.core import io
+from pyswark.lib.pydantic import base as pydantic_base
+
+from pyswark.gluedb import db
 from pyswark.sekrets.models import base, generic
 
 
 class Db( db.Base ):
     FALLBACK : ClassVar[ type[ base.Sekret ] ] = generic.Sekret
-    AllowedInstances = [ base.Sekret ]
+    allowed_models = ( base.Sekret, )
 
-    def _init( self, *a, fallback=generic.Sekret, **kw ):
-        self.FALLBACK = fallback
-        return super()._init( *a, **kw )
+    def _to_record( self, obj, name ):
+        if isinstance( obj, pydantic_base.BaseModel ):
+            return super()._to_record( obj, name )
 
-    @classmethod
-    def _post_fallback( cls, obj, name=None ):
-        success = False
-        success, obj, name = cls._post_fallback_string( obj, name, success )
-        success, obj, name = cls._post_fallback_generic( obj, name, success )
-        return obj, name
-
-    @classmethod
-    def _post_fallback_string( cls, obj, name=None, success=False ):
-        if isinstance( obj, str ):
+        parsed = obj
+        if isinstance( parsed, str ):
             try:
-                tmp = api.read( obj, 'string' )
+                parsed = io.parse( parsed )
+            except ValueError:
+                pass
+            if isinstance( parsed, list ) and len( parsed ) == 1:
+                parsed = parsed[ 0 ]
 
-                success = False
-                if isinstance( tmp, ( list, tuple )):
-                    if len( tmp ) == 1:
-                        obj = tmp[ 0 ]
-                        success = True
-                else:
-                    obj = tmp
-                    success = True
-                
-            except:
-                success = False
-        return success, obj, name
-
-    @classmethod
-    def _post_fallback_generic( cls, obj, name=None, success=False ):
-
-        if isinstance( obj, dict ):
-            name = obj.get( 'name', name )
-
+        if isinstance( parsed, dict ):
+            name = parsed.get( 'name', name )
             try:
-                obj = { k: v for k, v in obj.items() if k != 'name' }
-                obj = cls.FALLBACK( **obj )
-                success = True
-            except:
-                success = False
-
-        return success, obj, name
+                obj = self.FALLBACK( **{ k: v for k, v in parsed.items() if k != 'name' })
+            except ValidationError:
+                pass
+        return super()._to_record( obj, name )

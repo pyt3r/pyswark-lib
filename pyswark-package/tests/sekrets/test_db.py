@@ -8,7 +8,7 @@ def test_post_dict_with_name_key_uses_that_name():
 
     db.post({"name": "rex", "sekret": "rawr", "description": "dinosaur"})
 
-    assert "rex" in db.getNames()
+    assert "rex" in db.names()
     assert db.extract("rex")["sekret"] == "rawr"
 
 
@@ -17,7 +17,7 @@ def test_post_dict_without_name_requires_explicit_name():
 
     db.post({"sekret": "sssh", "description": "unnamed"}, name="anon")
 
-    assert "anon" in db.getNames()
+    assert "anon" in db.names()
     assert db.extract("anon")["sekret"] == "sssh"
 
 
@@ -42,28 +42,28 @@ def test_post_string_fallback_stores_generic_sekret(payload, name, sekret):
 def test_post_multi_item_list_string_is_rejected():
     db = api.Db()
 
-    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented"):
+    with pytest.raises(TypeError, match="cannot store"):
         db.post("- a\n- b\n", name="listy")
 
-    assert db.getNames() == []
+    assert db.names() == []
 
 
 def test_post_unparseable_string_is_rejected():
     db = api.Db()
 
-    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented"):
+    with pytest.raises(TypeError, match="cannot store"):
         db.post("{{{", name="bad")
 
-    assert db.getNames() == []
+    assert db.names() == []
 
 
 def test_post_dict_missing_sekret_field_is_rejected():
     db = api.Db()
 
-    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented"):
+    with pytest.raises(TypeError, match="cannot store"):
         db.post({"nope": 1}, name="nope")
 
-    assert db.getNames() == []
+    assert db.names() == []
 
 
 def test_yaml_mapping_name_overrides_explicit_name():
@@ -71,5 +71,5 @@ def test_yaml_mapping_name_overrides_explicit_name():
 
     db.post("name: yamlsek\nsekret: y\n", name="ignored")
 
-    assert db.getNames() == ["yamlsek"]
+    assert db.names() == ["yamlsek"]
     assert db.extract("yamlsek")["sekret"] == "y"

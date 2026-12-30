@@ -12,7 +12,7 @@ from pyswark.core.models import mixin
 
 class Body( base.BaseModel, mixin.TypeCheck ):
     """Base class for record body."""
-    Base     : ClassVar[ str | type ] = base.BaseModel.getUri()
+    Base     : ClassVar[ str | type ] = base.BaseModel
     model    : str
     contents : str
     version  : int | None = None

@@ -1,195 +1,122 @@
+import gzip
+import io as stdio
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
+import pandas
 import pytest
-from pyswark.core.io import api, http_browser, http_fetch, url
-
-from core.io.helpers import make_playwright_stack
-
-
-def test_split_open_kwargs_separates_transport_from_read_kwargs():
-    open_kw, read_kw = http_fetch.splitOpenKwargs(
-        {
-            "headers": {"User-Agent": "x"},
-            "client_kwargs": {"trust_env": True},
-            "index_col": 0,
-            "compression": "gzip",
-        }
-    )
-
-    assert open_kw == {
-        "headers": {"User-Agent": "x"},
-        "client_kwargs": {"trust_env": True},
-    }
-    assert read_kw == {"index_col": 0, "compression": "gzip"}
+from curl_cffi import requests
+from pyswark.core import io
+from pyswark.core.io import transport
 
 
-def test_split_open_kwargs_empty():
-    assert http_fetch.splitOpenKwargs({}) == ({}, {})
-
-
-def test_fetch_defaults_impersonate_chrome(monkeypatch):
-    captured = {}
-
-    def fake_get(url, **kwargs):
-        captured["url"] = url
-        captured.update(kwargs)
-        return SimpleNamespace(text="<html>ok</html>", raise_for_status=lambda: None)
-
-    monkeypatch.setattr(http_fetch._curl_requests, "get", fake_get)
-
-    out = http_fetch.fetch("https://example.com")
-
-    assert out == "<html>ok</html>"
-    assert captured["url"] == "https://example.com"
-    assert captured["impersonate"] == "chrome"
-    assert captured["proxy"] is None
-    assert captured["timeout"] == http_fetch.DEFAULT_TIMEOUT
-    assert captured["headers"] is None
-
-
-def test_fetch_forwards_proxy_and_headers(monkeypatch):
-    captured = {}
-
-    def fake_get(url, **kwargs):
-        captured.update(kwargs)
-        return SimpleNamespace(text="ok", raise_for_status=lambda: None)
-
-    monkeypatch.setattr(http_fetch._curl_requests, "get", fake_get)
-
-    http_fetch.fetch(
-        "https://example.com",
-        proxy="http://user:pw@proxy:8080",
-        headers={"Referer": "https://example.com/"},
-        impersonate="chrome131",
-        timeout=(5, 25),
-    )
-
-    assert captured["proxy"] == "http://user:pw@proxy:8080"
-    assert captured["headers"] == {"Referer": "https://example.com/"}
-    assert captured["impersonate"] == "chrome131"
-    assert captured["timeout"] == (5, 25)
-
-
-def test_fetch_raises_on_non_2xx(monkeypatch):
+def _response(body=b"ok", status_error=None):
     def raise_for_status():
-        raise RuntimeError("403 Client Error")
+        if status_error:
+            raise status_error
 
-    response = SimpleNamespace(text="forbidden", raise_for_status=raise_for_status)
-    monkeypatch.setattr(http_fetch._curl_requests, "get", lambda *a, **k: response)
+    text = body.decode(errors="replace")
+    return SimpleNamespace(text=text, content=body, raise_for_status=raise_for_status)
+
+
+@pytest.fixture
+def http(monkeypatch):
+    calls = []
+    state = {"response": _response()}
+
+    def fake_get(url, **kwargs):
+        calls.append({"url": url, **kwargs})
+        return state["response"]
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    monkeypatch.setattr(transport, "_fetchers", dict(transport._fetchers))
+    return SimpleNamespace(calls=calls, state=state)
+
+
+def test_fetch_defaults_impersonate_chrome(http):
+    assert io.read("https://example.com") == "ok"
+    assert http.calls == [
+        {
+            "url": "https://example.com",
+            "impersonate": "chrome",
+            "proxy": None,
+            "timeout": 30,
+            "headers": None,
+        }
+    ]
+
+
+def test_transport_options_reach_the_fetcher(http):
+    options = {"proxy": "http://p:1", "headers": {"X": "y"}, "timeout": (5, 25)}
+
+    io.read("https://example.com", transport=options)
+
+    assert options.items() <= http.calls[0].items()
+
+
+def test_transport_options_outside_transport_raise(http):
+    with pytest.raises(TypeError):
+        io.read("https://example.com", proxy="http://p:1")
+
+
+def test_fetch_raises_on_error_status(http):
+    http.state["response"] = _response(status_error=RuntimeError("403"))
 
     with pytest.raises(RuntimeError, match="403"):
-        http_fetch.fetch("https://example.com")
+        io.read("https://example.com")
 
 
-def test_fetch_raise_for_status_false_returns_body(monkeypatch):
-    def raise_for_status():
-        raise AssertionError("should not be called")
+def test_raise_for_status_false_returns_body(http):
+    http.state["response"] = _response(b"forbidden", RuntimeError("403"))
 
-    response = SimpleNamespace(text="forbidden", raise_for_status=raise_for_status)
-    monkeypatch.setattr(http_fetch._curl_requests, "get", lambda *a, **k: response)
+    body = io.read("https://example.com", transport={"raise_for_status": False})
 
-    assert http_fetch.fetch("https://example.com", raise_for_status=False) == "forbidden"
+    assert body == "forbidden"
 
 
-def test_https_read_defaults_to_curl_cffi(monkeypatch):
-    monkeypatch.setattr(http_fetch, "fetch", lambda url, **kw: "<html/>")
+def test_http_json_is_parsed(http):
+    http.state["response"] = _response(b'{"a": 1}')
 
-    assert api.read("https://example.com") == "<html/>"
-
-
-def test_https_read_forwards_proxy_and_headers(monkeypatch):
-    captured = {}
-
-    def fake_fetch(url, **kwargs):
-        captured.update(kwargs)
-        return "ok"
-
-    monkeypatch.setattr(http_fetch, "fetch", fake_fetch)
-
-    api.read("https://example.com", proxy="http://p:1", headers={"X": "y"})
-
-    assert captured["proxy"] == "http://p:1"
-    assert captured["headers"] == {"X": "y"}
+    assert io.read("https://example.com/data.json") == {"a": 1}
 
 
-def test_fsspec_backend_reads_through_handler_open(monkeypatch):
-    fake_fp = MagicMock()
-    fake_fp.__enter__.return_value.read.return_value = "<legacy/>"
-    handler = url.Url("https://example.com")
-    monkeypatch.setattr(handler, "open", lambda *a, **k: fake_fp)
+def test_format_options_and_transport_options_stay_separate(http):
+    http.state["response"] = _response(b",a\n0,1\n1,2\n")
 
-    out = handler._readWithContext(http_backend="fsspec", headers={"A": "b"})
+    frame = io.read("https://example.com/d.csv", transport={"timeout": 5}, nrows=1)
 
-    assert out == "<legacy/>"
+    assert frame["a"].tolist() == [1]
+    assert http.calls[0]["timeout"] == 5
 
 
-def test_unknown_http_backend_raises():
-    handler = url.Url("https://example.com")
+def test_explicit_format_applies_to_http(http):
+    http.state["response"] = _response(b"[1]")
 
-    with pytest.raises(ValueError, match="Unknown http_backend"):
-        handler._readWithContext(http_backend="selenium")
-
-
-def test_browser_backend_routes_to_http_browser(monkeypatch):
-    captured = {}
-
-    def fake_fetch(url, **kwargs):
-        captured["url"] = url
-        captured.update(kwargs)
-        return "<rendered/>"
-
-    monkeypatch.setattr(http_browser, "fetch", fake_fetch)
-
-    out = api.read(
-        "https://example.com",
-        http_backend="browser",
-        wait_selector="#root",
-        proxy="http://p:1",
-    )
-
-    assert out == "<rendered/>"
-    assert captured["url"] == "https://example.com"
-    assert captured["wait_selector"] == "#root"
-    assert captured["proxy"] == "http://p:1"
-    assert "http_backend" not in captured
+    assert io.read("https://example.com/api", format="json") == [1]
 
 
-def test_click_selectors_attempted_after_goto(monkeypatch):
-    sync_pw, _, _, _, page = make_playwright_stack()
-    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+def test_http_binary_and_compressed_formats(http):
+    frame = pandas.DataFrame({"a": [1, 2]})
+    buffer = stdio.BytesIO()
+    frame.to_parquet(buffer)
+    http.state["response"] = _response(buffer.getvalue())
+    pandas.testing.assert_frame_equal(io.read("https://example.com/d.parquet"), frame)
 
-    http_browser.fetch(
-        "https://example.com",
-        click_selectors=["#accept", "#dismiss"],
-    )
-
-    assert page.click.call_count == 2
-    page.click.assert_any_call("#accept", timeout=3000)
-    page.click.assert_any_call("#dismiss", timeout=3000)
+    http.state["response"] = _response(gzip.compress(frame.to_csv().encode()))
+    pandas.testing.assert_frame_equal(io.read("https://example.com/d.csv.gz"), frame)
 
 
-def test_retries_once_on_wait_selector_timeout(monkeypatch):
-    sync_pw, _, browser, _, page = make_playwright_stack("<html>ok</html>")
-    page.wait_for_selector.side_effect = [
-        TimeoutError("wait_for_selector timed out"),
-        None,
-    ]
-    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+def test_registered_fetcher_is_selected_by_name(http):
+    io.register_fetcher("fake", lambda url, tag: f"{url} {tag}".encode())
 
-    out = http_browser.fetch("https://example.com", wait_selector="#root")
-
-    assert out == "<html>ok</html>"
-    assert browser.new_context.call_count == 2
-    assert page.wait_for_selector.call_count == 2
+    assert io.read("https://x.io", transport={"fetcher": "fake", "tag": "t"}) == "https://x.io t"
 
 
-def test_does_not_retry_on_non_retryable_error(monkeypatch):
-    sync_pw, _, browser, _, page = make_playwright_stack()
-    page.wait_for_selector.side_effect = ValueError("bad selector")
-    monkeypatch.setattr(http_browser, "_import_patchright", lambda: sync_pw)
+def test_fsspec_fetcher_reads_through_fsspec(monkeypatch):
+    monkeypatch.setattr(transport._fsspec, "open", lambda url, mode, **kw: stdio.BytesIO(b"old"))
 
-    with pytest.raises(ValueError, match="bad selector"):
-        http_browser.fetch("https://example.com", wait_selector="#root")
+    assert io.read("https://example.com", transport={"fetcher": "fsspec"}) == "old"
 
-    assert browser.new_context.call_count == 1
+
+def test_unknown_fetcher_raises():
+    with pytest.raises(ValueError, match="unknown fetcher 'selenium'"):
+        io.read("https://example.com", transport={"fetcher": "selenium"})

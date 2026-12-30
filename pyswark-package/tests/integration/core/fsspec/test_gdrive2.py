@@ -32,7 +32,7 @@ def _canWrite():
         return False, str( exc )
 
     try:
-        fsspec.filesystem( 'gdrive2', target_username=USER ).rm( name )
+        fsspec.filesystem( 'gdrive2', username=USER ).rm( name )
     except Exception:
         pass
 
@@ -49,7 +49,7 @@ class TestGDrive2WriteIntegration( unittest.TestCase ):
     def setUp( self ):
         self.uri, self.name = _scratchPair()
         self.payload        = f'pyswark write test { uuid4() }'.encode()
-        self.fs             = fsspec.filesystem( 'gdrive2', target_username=USER )
+        self.fs             = fsspec.filesystem( 'gdrive2', username=USER )
         self.addCleanup( self._cleanup )
 
     def _cleanup( self ):
@@ -105,7 +105,7 @@ class TestGDrive2Integration( unittest.TestCase ):
 
     def test_filesystem_walk_and_open( self ):
         """Ensure filesystem(), walk(), and fs.open() work together."""
-        fs = fsspec.filesystem( 'gdrive2', target_username=USER )
+        fs = fsspec.filesystem( 'gdrive2', username=USER )
 
         for _root, _dirs, _files in fs.walk( fs.path ):
             break

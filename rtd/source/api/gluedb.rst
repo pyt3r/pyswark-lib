@@ -16,7 +16,7 @@ GlueDb Class
 ------------
 
 .. autoclass:: pyswark.gluedb.db.Db
-   :members: extract, get, delete, getNames, merge, __contains__
+   :members: extract, load, acquire
    :undoc-members:
    :show-inheritance:
 
@@ -36,13 +36,13 @@ Connecting to an Existing GlueDb
 
 .. code-block:: python
 
-   from pyswark.core.io import api
+   from pyswark.core import io
 
    # Connect to a .gluedb file
-   db = api.read('file:./sma-example.pjson')
+   db = io.read('file:./sma-example.pjson')
 
    # View available records
-   print(db.getNames())  # ['JPM', 'BAC', 'kwargs']
+   print(db.names())  # ['JPM', 'BAC', 'kwargs']
 
    # Extract data by name
    jpm_data = db.extract('JPM')
@@ -55,7 +55,7 @@ Creating a New GlueDb
 
    from pyswark.gluedb import db
    from pyswark.core.models import collection
-   from pyswark.core.io import api as io
+   from pyswark.core import io
 
    # Create a new empty database
    db = db.Db()
@@ -70,108 +70,37 @@ Creating a New GlueDb
        'method': 'rolling',
    }), name='config')
 
-   print(db.getNames())  # ['JPM', 'BAC', 'config']
+   print(db.names())  # ['JPM', 'BAC', 'config']
 
    # Save the database
    io.write(db, 'file:./my-analysis.pjson')
 
-Persisting with Db.connect
-^^^^^^^^^^^^^^^^^^^^^^^^^^
+Persisting with Db.open
+^^^^^^^^^^^^^^^^^^^^^^^
 
-``Db.connect()`` loads a ``.gluedb`` catalog from a URI and returns a context
-manager. When ``persist=True``, the catalog is written back to the file on
-successful exit:
+``Db.open()`` opens a SQLite catalog file and creates it when it is missing.
+Each write is saved immediately:
 
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
-   from pyswark.core.models import collection
-   from pyswark.core.io import api
+   from pyswark.core.models import wrap
 
-   # Create an initial catalog and save it
-   db = Db()
-   db.post('file:./ohlc-jpm.csv.gz', name='JPM')
-   api.write(db, 'file:./catalog.gluedb')
+   with Db.open('catalog.gluedb') as db:
+       db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
+       db.post(wrap({'window': 60}), name='kwargs')
 
-   # Re-open with persist=True — auto-saves on exit
-   with Db.connect('file:./catalog.gluedb', persist=True) as db:
-       db.post(collection.Dict({'window': 60}), name='kwargs')
+   with Db.open('catalog.gluedb') as db:
+       print(db.names())  # ['JPM', 'kwargs']
 
-   # Changes are persisted
-   db = Db.connect('file:./catalog.gluedb')
-   print(db.getNames())  # ['JPM', 'kwargs']
-
-   # Extract data
-   jpm_data = db.extract('JPM')
-
-Persisting with DbSQLModel.connect
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-``DbSQLModel.connect()`` provides SQLite-backed persistence with automatic
-commit/rollback semantics. Data posted inside a ``with`` block is committed
-on successful exit and rolled back on exception:
+Group several writes so they succeed or fail together:
 
 .. code-block:: python
 
-   from pyswark.core.models.db import DbSQLModel
-   from pyswark.lib.pydantic import base
-
-   class Ticker(base.BaseModel):
-       symbol   : str
-       longName : str
-       exchange : str
-
-   db_url = 'sqlite:///./my-tickers.db'
-
-   # Post records — auto-commits on exit
-   with DbSQLModel.connect(db_url) as db:
-       aapl = Ticker(symbol='AAPL', longName='Apple Inc.', exchange='NASDAQ')
-       db.post(aapl, name='AAPL')
-
-       msft = Ticker(symbol='MSFT', longName='Microsoft Corp', exchange='NASDAQ')
-       db.post(msft, name='MSFT')
-
-   # Data persists across connections
-   with DbSQLModel.connect(db_url) as db:
-       result = db.getByName('AAPL')
-       ticker = result.body.extract()
-       print(ticker.symbol)    # 'AAPL'
-       print(ticker.longName)  # 'Apple Inc.'
-
-       all_records = db.getAll()
-       print(len(all_records))  # 2
-
-Updating and deleting records:
-
-.. code-block:: python
-
-   # PUT replaces or creates a record (idempotent)
-   with DbSQLModel.connect(db_url) as db:
-       updated = Ticker(symbol='MSFT', longName='Microsoft Corporation', exchange='NASDAQ')
-       db.put(updated, name='MSFT')
-
-   # DELETE removes a record
-   with DbSQLModel.connect(db_url) as db:
-       db.deleteByName('MSFT')
-
-   # Verify
-   with DbSQLModel.connect(db_url) as db:
-       print(db.getByName('MSFT'))  # None
-
-Rollback on exception:
-
-.. code-block:: python
-
-   # If an exception occurs, changes are rolled back
-   try:
-       with DbSQLModel.connect(db_url) as db:
-           db.post(Ticker(symbol='TSLA', longName='Tesla', exchange='NASDAQ'), name='TSLA')
-           raise ValueError("something went wrong")
-   except ValueError:
-       pass
-
-   with DbSQLModel.connect(db_url) as db:
-       print(db.getByName('TSLA'))  # None (rolled back)
+   with Db.open('catalog.gluedb') as db:
+       with db.transaction():
+           db.put(wrap({'window': 30}), name='kwargs')
+           db.delete('JPM')
 
 Merging Databases
 ^^^^^^^^^^^^^^^^^
@@ -188,7 +117,7 @@ Merging Databases
 
    # Merge db2 into db1
    db1.merge(db2)
-   print(db1.getNames())  # ['data1', 'data2']
+   print(db1.names())  # ['data1', 'data2']
 
 Using GlueHub for Multiple Databases
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -198,8 +127,8 @@ Using GlueHub for Multiple Databases
    from pyswark.gluedb import hub
 
    gluedb_hub = hub.Hub()
-   gluedb_hub.post('market_data', market_db)
-   gluedb_hub.post('config', config_db)
+   gluedb_hub.post(market_db, name='market_data')
+   gluedb_hub.post(config_db, name='config')
 
    # Extract a specific database from the hub
    market_db = gluedb_hub.extract('market_data')

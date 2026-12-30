@@ -1,4 +1,4 @@
-from pyswark.core.io import api as io_api
+from pyswark.core import io
 from pyswark.sekrets import api
 
 TOY_YAML = """
@@ -14,7 +14,7 @@ description: Space Ranger - Falling with style
 
 
 def build_toy_db():
-    sekrets = io_api.read(TOY_YAML, "string")
+    sekrets = io.parse(TOY_YAML)
     db = api.Db()
-    db.postAll(sekrets)
+    db.post_many(sekrets)
     return db

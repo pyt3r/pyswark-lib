@@ -40,7 +40,7 @@ Quick Import Guide
    from pyswark.lib.pydantic import base, ser_des
 
    # I/O operations (core layer)
-   from pyswark.core.io import api as io
+   from pyswark.core import io
 
    # Data catalogs (application layer)
    from pyswark.gluedb import api

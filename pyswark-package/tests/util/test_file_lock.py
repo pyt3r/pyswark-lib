@@ -2,7 +2,7 @@ import json
 import threading
 
 import pytest
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.util.file_lock import FileLock, atomicWrite, catalogLock, fileLock
 
 
@@ -127,7 +127,7 @@ def test_failed_write_before_the_temp_exists_still_raises(tmp_path, monkeypatch)
     def boom(*args, **kwargs):
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(api, "write", boom)
+    monkeypatch.setattr(io, "write", boom)
 
     with pytest.raises(RuntimeError, match="disk full"):
         atomicWrite({"a": 2}, target)
@@ -138,10 +138,10 @@ def test_failed_write_before_the_temp_exists_still_raises(tmp_path, monkeypatch)
 def test_unknown_extension_needs_an_explicit_handler(tmp_path):
     target = tmp_path / "notes.xyz"
 
-    with pytest.raises(ValueError, match="Handler not found"):
+    with pytest.raises(ValueError, match="no format found"):
         atomicWrite("hello", target)
 
-    atomicWrite("hello", target, datahandler="TEXT")
+    atomicWrite("hello", target, format="TEXT")
 
     assert target.read_text() == "hello"
 
@@ -149,7 +149,7 @@ def test_unknown_extension_needs_an_explicit_handler(tmp_path):
 def test_explicit_handler_writes_a_path_without_an_extension(tmp_path):
     target = tmp_path / "payload"
 
-    atomicWrite({"c": 3}, target, datahandler="JSON")
+    atomicWrite({"c": 3}, target, format="JSON")
 
     assert json.loads(target.read_text()) == {"c": 3}
 

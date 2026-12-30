@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas
 
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.lib.pydantic import base
 from pyswark.util.execution import ExecutionStatus, RunStatus
 
@@ -124,7 +124,7 @@ def update_row( details: ExecutionDetails, summary: dict ) -> None:
 
 def write_details( path: str | Path, details: ExecutionDetails ) -> None:
     """Persist *details* as a pjson artifact at *path* (overwrites any prior file)."""
-    api.write( details, str( path ), datahandler="pjson", overwrite=True )
+    io.write( details, str( path ), format="pjson", overwrite=True )
 
 
 def read_details( path: str | Path ) -> ExecutionDetails | None:
@@ -133,7 +133,7 @@ def read_details( path: str | Path ) -> ExecutionDetails | None:
     if not p.exists():
         return None
     try:
-        loaded = api.read( str( p ), datahandler="pjson" )
+        loaded = io.read( str( p ), format="pjson" )
     except Exception:
         return None
     if isinstance( loaded, ExecutionDetails ):

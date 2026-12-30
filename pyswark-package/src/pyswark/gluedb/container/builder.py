@@ -30,7 +30,7 @@ class Base( ContainerBase ):
         self.ioHub = self._ioHub_after( self.ioHub, self.path )
 
     def _getInitialIoHub( self ) -> hub.IoHub:
-        return hub.IoHub.openCatalog( self.ioHubPath )
+        return hub.IoHub.open( self.ioHubPath )
 
     def asContainer( self ):
         raise NotImplementedError
@@ -40,7 +40,7 @@ class Simple( Base ):
     """Simple container builder."""
 
     def getNames( self ):
-        return self.ioHub.getNames()
+        return self.ioHub.names()
 
     def asContainer( self ):
         return SimpleContainer( path=self.path, ioHub=self.ioHub )
@@ -66,7 +66,7 @@ class Simple( Base ):
         name = self.getNameFromUri( uri )
 
         record  = self.ioHub.get( name )
-        ioModel = record.acquire() if record else None
+        ioModel = record.to_model() if record else None
         if ioModel:
             ioKwargs = { **ioModel.model_dump( mode="json", exclude_none=True ), **ioKwargs }
 
@@ -78,6 +78,6 @@ class Simple( Base ):
         if not record:
             raise ValueError( f"{name=} not found in container={self.path}" )
 
-        ioModel = record.acquire()
+        ioModel = record.to_model()
         ioModel.uriWrite = self.path / ioModel.uri
         ioModel.load( obj )

@@ -147,7 +147,7 @@ def measureExecution(
     :attr:`ExecutionStatus.SUCCESS`. On failure, ``result`` is ``None``,
     ``error`` is the caught exception, and status is :attr:`ExecutionStatus.FAIL`.
     ``metrics.logs`` contains lines emitted on the configured frame loggers during
-    the call (including I/O ``Log.decorate`` messages on ``pyswark``).
+    the call (including I/O debug messages from ``pyswark.core.io``).
 
     If ``beforeCaptureEnd`` is set, it is called with
     ``(status, elapsedSeconds, peakMemoryGiB, error)`` after ``func`` finishes

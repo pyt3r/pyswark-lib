@@ -9,7 +9,7 @@ from gluedb.container.helpers import buildSimpleContainer
 
 class StubContainer(BaseContainer):
     def getNames(self):
-        return self.ioHub.getNames()
+        return self.ioHub.names()
 
     def extract(self, name):
         raise NotImplementedError

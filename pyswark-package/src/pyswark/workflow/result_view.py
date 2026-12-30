@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.lib.pydantic import base
 
 
@@ -99,7 +99,7 @@ def write_result_views( path: str | Path, views: list[ ResultView ]) -> None:
     """Persist *views* as :data:`RESULT_VIEWS_FILENAME` at *path* (overwrites)."""
     _validateUniqueIds( views )
     spec = ResultViewSpec( views=list( views ))
-    api.write( spec, str( path ), datahandler="pjson", overwrite=True )
+    io.write( spec, str( path ), format="pjson", overwrite=True )
 
 
 def read_result_views( path: str | Path ) -> list[ ResultView ] | None:
@@ -108,7 +108,7 @@ def read_result_views( path: str | Path ) -> list[ ResultView ] | None:
     if not p.exists():
         return None
     try:
-        loaded = api.read( str( p ), datahandler="pjson" )
+        loaded = io.read( str( p ), format="pjson" )
     except Exception:
         return None
     if isinstance( loaded, ResultViewSpec ):

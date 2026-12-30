@@ -311,8 +311,8 @@ class StepFrame( Interface ):
             return value.signature()
         if isinstance( value, primitive.Base ):
             return value.signature()
-        if primitive.Infer.inScope( value ):
-            return primitive.Infer( value ).signature()
+        if type( value ) in primitive.TYPES:
+            return primitive.TYPES[ type( value )]( value ).signature()
         raise TypeError(
             f"step input must be a BaseModel or primitive for cache keys; got {type( value ).__name__}"
         )
@@ -465,7 +465,7 @@ class ModelFrame( Interface ):
 
         Model            = self._getModelClass()
         construct_kwargs = {
-            k: v.extract() if isinstance( v, primitive.Base ) else v
+            k: v.value if isinstance( v, primitive.Base ) else v
             for k, v in inputs.items()
         }
         if self.modelVersion is not None:

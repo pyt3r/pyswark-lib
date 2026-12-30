@@ -8,7 +8,8 @@ combining a datetime index with numeric values.
 
 from pydantic import model_validator, field_validator
 
-from pyswark.core.models.datetime import DatetimeList
+from pyswark.core import _compat
+from pyswark.ts.datetime import DatetimeList
 from pyswark.lib.pydantic import base
 
 from pyswark.tensor import tensor
@@ -40,9 +41,11 @@ class TsVector( base.BaseModel ):
     index  : DatetimeList
     values : tensor.Vector
 
-    @property
-    def dt( self ):
-        return self.index.dt
+    def to_numpy( self ):
+        """Return the index as a ``datetime64`` array."""
+        return self.index.to_numpy()
+
+    dt = _compat.property_alias( to_numpy, 'dt' )
 
     @field_validator( "index", mode='before' ) 
     def _index( cls, index ):
@@ -54,6 +57,6 @@ class TsVector( base.BaseModel ):
 
     @model_validator( mode='after' ) 
     def _after( self ):
-        if len( self.dt ) != len( self.values ):
-            raise ValueError( f"lengths must match: { len( self.dt )= }, { len( self.values )= }" )
+        if len( self.index ) != len( self.values ):
+            raise ValueError( f"lengths must match: { len( self.index )= }, { len( self.values )= }" )
         return self

@@ -2,8 +2,7 @@ import unittest
 from uuid import uuid4
 
 from pyswark.core.io import api
-from pyswark.core.io.base import CannotOverwrite
-from pyswark.core.io.iohandler import IoHandler
+from pyswark.core.io import CannotOverwrite
 
 
 USER       = 'phb2114'
@@ -16,9 +15,8 @@ def _scratchUri():
 
 def _tryCleanup( uri ):
     try:
-        handler = IoHandler( uri=uri ).acquire()
-        if handler.exists():
-            handler.rm()
+        if io.exists( uri ):
+            io.delete( uri )
     except Exception:
         pass
 
@@ -80,11 +78,10 @@ class TestGDrive2IoWriteIntegration( unittest.TestCase ):
 
     def test_iohandler_rm_removes_file( self ):
         api.write( self.payload, self.uri )
-        handler = IoHandler( uri=self.uri ).acquire()
-        self.assertTrue( handler.exists() )
+        self.assertTrue( io.exists( self.uri ))
 
-        handler.rm()
-        self.assertFalse( handler.exists() )
+        io.delete( self.uri )
+        self.assertFalse( io.exists( self.uri ))
 
 
 if __name__ == '__main__':

@@ -26,7 +26,7 @@ class SimpleContainer( BaseContainer ):
     ioHub : hub.IoHub | None = None
 
     def getNames( self ):
-        return self.ioHub.getNames()
+        return self.ioHub.names()
         
     def extract( self, name ):
         ioModel = self.ioHub.acquire( name )
