@@ -204,18 +204,18 @@ def _entry_clause(
     v2 = entry.value2 or ""
 
     if kind == "id":
-        try:
-            iv = int( v1 )
-        except ValueError:
-            return record_table.id == -1
-        if op in ( "equals", "contains" ):
-            return record_table.id == iv
         if op == "oneOf":
             try:
                 values = [ int( p.strip() ) for p in v1.split( "," ) if p.strip() ]
             except ValueError:
                 return record_table.id == -1
             return record_table.id.in_( values ) if values else None
+        try:
+            iv = int( v1 )
+        except ValueError:
+            return record_table.id == -1
+        if op in ( "equals", "contains" ):
+            return record_table.id == iv
         if op == "gt":
             return record_table.id > iv
         if op == "gte":

@@ -3,28 +3,6 @@ import importlib.metadata
 __version__ = importlib.metadata.version("pyswark")
 
 
-def test(engine='unittests'):
-    """
-    Runs the tests specified by the engine, i.e. ::
-
-        import template
-        template.test(engine='unittests')
-
-    Parameters
-    ----------
-    engine: str
-        *'unittests': runs all unittests
-
-    Returns
-    -------
-    None: None
-      None if successful else sys.exit(1)
-    """
-    import pyswark
-    from pyswark.infra.drive_tests import drive_tests
-    return drive_tests(engine, pyswark)
-
-
 def dumpPackageData():
     """
     Dumps the PackageData yaml to a dictionary form

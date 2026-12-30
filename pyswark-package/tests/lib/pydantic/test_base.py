@@ -35,20 +35,25 @@ class WithPrivate(BaseModel):
 
 def test_nested_round_trip_through_json_and_methods():
     obj = Parent(child=Child(n=1), label="2")
+
     restored_from_helper = fromJson(toJson(obj))
     restored_from_method = fromJson(obj.toJson())
+
     assert restored_from_helper == obj
     assert restored_from_method == obj
 
 
 def test_root_model_round_trip():
     obj = RootModel(child=Child(n=1), label="2")
+
     assert fromJson(toJson(obj)) == obj
 
 
 def test_datetime_round_trip_uses_json_mode():
     obj = WithDatetime(createdAt=datetime(2026, 5, 11, 7, 0, 0))
+
     serialized = toDict(obj)
+
     assert serialized["contents"]["createdAt"] == "2026-05-11T07:00:00"
     assert "version" not in serialized["contents"]
     assert fromDict(serialized) == obj
@@ -56,7 +61,9 @@ def test_datetime_round_trip_uses_json_mode():
 
 def test_none_field_round_trips_instead_of_applying_the_default():
     obj = WithDefault(y=None)
+
     contents = obj.toDict()["contents"]
+
     assert contents["y"] is None
     assert "version" not in contents
     assert WithDefault.fromDict(obj.toDict()).y is None
@@ -100,6 +107,7 @@ def test_signature_tracks_the_envelope():
     first = Child(n=1)
     second = Child(n=1)
     changed = Child(n=2)
+
     assert first.signature() == second.signature()
     assert first.signature() != changed.signature()
     assert len(first.signature()) == 64

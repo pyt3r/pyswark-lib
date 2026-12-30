@@ -1,72 +1,78 @@
-import unittest
-
+import pytest
 from pyswark.sekrets import db as sekrets_db
 from pyswark.sekrets import hub as sekrets_hub
 from pyswark.sekrets.models import generic as generic_model
 from pyswark.sekrets.settings import Settings
 
 
-def build_sekrets_db():
-    """Build a simple sekrets Db with one record."""
+def _hub_with_gdrive2():
     db = sekrets_db.Db()
     db.post(
-        generic_model.Sekret( sekret="top-secret", description="test" ),
+        generic_model.Sekret(sekret="top-secret", description="test"),
         name="alice",
     )
-    return db
+    hub = sekrets_hub.Hub()
+    hub.post(db, name=Settings.GDRIVE2.name)
+    return hub
 
 
-class TestSekretsHubNameResolution( unittest.TestCase ):
+@pytest.mark.parametrize("as_keyword", [False, True], ids=["positional", "keyword"])
+def test_extract_resolves_settings_alias(as_keyword):
+    hub = _hub_with_gdrive2()
+    canonical = Settings.GDRIVE2.name
+    alias = "gdrive2"
 
-    def setUp( self ):
-        self.hub = sekrets_hub.Hub()
-        self.db = build_sekrets_db()
-        # Use canonical Settings name (e.g. 'GDRIVE2') as stored key
-        self.setting = Settings.GDRIVE2
-        self.canonical_name = self.setting.name
-        self.alias = "gdrive2"  # Alias resolved via Settings.get(...)
-        self.hub.post( self.db, name=self.canonical_name )
+    extracted_alias = hub.extract(name=alias) if as_keyword else hub.extract(alias)
+    extracted_canonical = hub.extract(canonical)
 
-    def test_extract_resolves_alias_positional( self ):
-        """extract(dbName) should resolve aliases via Settings before delegating."""
-        extracted_alias = self.hub.extract( self.alias )
-        extracted_canonical = self.hub.extract( self.canonical_name )
-        self.assertEqual( extracted_alias.getNames(), extracted_canonical.getNames( ))
-        self.assertEqual(
-            extracted_alias.extract( "alice" ),
-            extracted_canonical.extract( "alice" ),
-        )
+    assert extracted_alias.getNames() == extracted_canonical.getNames()
+    assert extracted_alias.extract("alice") == extracted_canonical.extract("alice")
 
-    def test_extract_resolves_alias_keyword( self ):
-        """extract(name=...) should also resolve aliases via Settings."""
-        extracted_alias = self.hub.extract( name=self.alias )
-        extracted_canonical = self.hub.extract( self.canonical_name )
-        self.assertEqual( extracted_alias.getNames(), extracted_canonical.getNames( ))
-        self.assertEqual(
-            extracted_alias.extract( "alice" ),
-            extracted_canonical.extract( "alice" ),
-        )
 
-    def test_get_extract_acquire_from_db_use_resolved_name( self ):
-        """getFromDb / extractFromDb / acquireFromDb all resolve dbName via Settings."""
-        # Direct calls on the same hub using canonical name
-        rec_direct = self.hub.getFromDb( self.canonical_name, "alice" )
-        extracted_direct = self.hub.extractFromDb( self.canonical_name, "alice" )
-        acq_direct = self.hub.acquireFromDb( self.canonical_name, "alice" )
+def test_get_extract_acquire_from_db_resolve_alias():
+    hub = _hub_with_gdrive2()
+    canonical = Settings.GDRIVE2.name
+    alias = "gdrive2"
 
-        rec_via_alias = self.hub.getFromDb( self.alias, "alice" )
-        self.assertEqual( rec_via_alias.info.name, rec_direct.info.name )
-        self.assertEqual( rec_via_alias.body.model, rec_direct.body.model )
-        self.assertEqual( rec_via_alias.body.contents, rec_direct.body.contents )
+    rec_direct = hub.getFromDb(canonical, "alice")
+    rec_alias = hub.getFromDb(alias, "alice")
 
-        extracted_via_alias = self.hub.extractFromDb( self.alias, "alice" )
-        self.assertEqual( extracted_via_alias, extracted_direct )
+    assert rec_alias.info.name == rec_direct.info.name
+    assert rec_alias.body.model == rec_direct.body.model
+    assert rec_alias.body.contents == rec_direct.body.contents
+    assert hub.extractFromDb(alias, "alice") == hub.extractFromDb(canonical, "alice")
+    assert type(hub.acquireFromDb(alias, "alice")) is type(hub.acquireFromDb(canonical, "alice"))
 
-        acq_via_alias = self.hub.acquireFromDb( self.alias, "alice" )
-        self.assertEqual( type( acq_via_alias ), type( acq_direct ))
 
-    def test_delete_from_db_resolves_name_and_deletes( self ):
-        """deleteFromDb should resolve dbName alias and delete the record."""
-        success = self.hub.deleteFromDb( self.alias, "alice", overwrite=False )
-        self.assertTrue( success )
+def test_delete_from_db_resolves_alias_and_deletes():
+    hub = _hub_with_gdrive2()
 
+    deleted = hub.deleteFromDb("gdrive2", "alice", overwrite=False)
+
+    assert deleted is True
+
+
+def test_load_resolves_settings_alias():
+    hub = sekrets_hub.Hub()
+    db = sekrets_db.Db()
+    db.post(generic_model.Sekret(sekret="s"), name="alice")
+    hub.post(sekrets_db.Db(), name=Settings.GDRIVE2.name)
+
+    hub.load(db, "gdrive2")
+
+    assert "gdrive2" not in hub.getNames()
+    assert Settings.GDRIVE2.name in hub.getNames()
+
+
+def test_post_put_and_merge_to_db_resolve_alias():
+    hub = _hub_with_gdrive2()
+    extra = sekrets_db.Db()
+    extra.post(generic_model.Sekret(sekret="two"), name="bob")
+
+    hub.postToDb(generic_model.Sekret(sekret="carol"), "gdrive2", name="carol")
+    hub.putToDb(generic_model.Sekret(sekret="updated"), "gdrive2", name="alice")
+    hub.mergeToDb(extra, "gdrive2")
+
+    names = set(hub.extract("GDRIVE2").getNames())
+    assert names == {"alice", "bob", "carol"}
+    assert hub.extractFromDb("gdrive2", "alice")["sekret"] == "updated"

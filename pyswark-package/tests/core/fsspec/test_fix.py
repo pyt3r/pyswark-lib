@@ -1,172 +1,162 @@
 from pathlib import Path
-import unittest
-from unittest.mock import patch
 
+import pyswark
+import pytest
 from pyswark.core.fsspec import fix
-from pyswark.core.fsspec.fix import Pyswark, Gdrive2, Handler
+from pyswark.core.fsspec.fix import Gdrive2, Handler, Pyswark
+
+from core.fsspec.helpers import MOCK_SEKRET
 
 
-MOCK_SEKRET = { 
-    'path': '/root/drive',
-    'client_id': 'abc',
-    'client_secret': 'xyz',
- }
+@pytest.mark.parametrize(
+    "kwargs, scheme, username",
+    [
+        ({"uri": "gdrive2://@alice/some/file.csv"}, "gdrive2", "alice"),
+        ({"uri": "http://example.com/data.csv"}, "http", ""),
+        ({"scheme": "S3", "username": "Bob"}, "s3", "bob"),
+        (
+            {"uri": "gdrive2://@alice/f.txt", "scheme": "other", "username": "other"},
+            "other",
+            "other",
+        ),
+        ({"scheme": "s3"}, "s3", ""),
+    ],
+    ids=["uri-username", "uri-no-username", "scheme-username", "explicit-wins", "scheme-only"],
+)
+def test_handler_parses_scheme_and_username(kwargs, scheme, username):
+    handler = Handler(**kwargs)
+
+    assert handler.scheme == scheme
+    assert handler.username == username
 
 
-class TestHandlerConstruction( unittest.TestCase ):
-    """Handler should parse URIs and normalise scheme/username."""
+def test_handler_get_path_returns_uri_path():
+    handler = Handler(uri="s3://@bob/data/file.csv")
 
-    def test_from_uri_with_username( self ):
-        h = Handler( uri='gdrive2://@alice/some/file.csv' )
-        self.assertEqual( h.scheme, 'gdrive2' )
-        self.assertEqual( h.username, 'alice' )
-
-    def test_from_uri_without_username( self ):
-        h = Handler( uri='http://example.com/data.csv' )
-        self.assertEqual( h.scheme, 'http' )
-        self.assertEqual( h.username, '' )
-
-    def test_from_scheme_and_username_only( self ):
-        h = Handler( scheme='S3', username='Bob' )
-        self.assertEqual( h.scheme, 's3' )
-        self.assertEqual( h.username, 'bob' )
-
-    def test_uri_overrides_scheme_and_username( self ):
-        h = Handler( uri='gdrive2://@alice/f.txt', scheme='other', username='other' )
-        self.assertEqual( h.scheme, 'other' )
-        self.assertEqual( h.username, 'other' )
-
-    def test_none_defaults( self ):
-        h = Handler( scheme='s3' )
-        self.assertIsNone( h.uri )
-        self.assertEqual( h.username, '' )
-
-    def test_getPath( self ):
-        h = Handler( uri='s3://@bob/data/file.csv' )
-        self.assertEqual( h.getPath(), Path( '/data/file.csv' ))
+    assert handler.getPath() == Path("/data/file.csv")
 
 
-class TestHandlerGetHandler( unittest.TestCase ):
-
-    def test_raises_when_no_args( self ):
-        with self.assertRaises( ValueError ):
-            Handler.getHandler()
-
-    def test_returns_base_handler_for_unknown_scheme( self ):
-        h = Handler.getHandler( scheme='s3', username='alice' )
-        self.assertIsNone( h )
-
-    def test_dispatches_to_gdrive2( self ):
-        h = Handler.getHandler( uri='gdrive2://@alice/file.csv' )
-        self.assertIsInstance( h, Gdrive2 )
-
-    def test_base_getSekret_returns_empty( self ):
-        h = Handler.getHandler( scheme='pyswark' )
-        self.assertEqual( h.getSekret(), {})
+def test_get_handler_requires_uri_scheme_or_username():
+    with pytest.raises(ValueError, match="at least one"):
+        Handler.getHandler()
 
 
-class TestGdrive2( unittest.TestCase ):
-
-    @patch.object( Gdrive2, '_getSekret', return_value=MOCK_SEKRET )
-    def test_getSekret_returns_full_creds( self, _ ):
-        h = Gdrive2( uri='gdrive2://@alice/file.csv' )
-        sekret = h.getSekret()
-        self.assertIn( 'path', sekret )
-        self.assertIn( 'client_id', sekret )
-
-    @patch.object( Gdrive2, '_getSekret', return_value=MOCK_SEKRET )
-    def test_getPath_joins_root_and_relative( self, _ ):
-        h = Gdrive2( uri='gdrive2://@alice/sub/file.csv' )
-        result = h.getPath()
-        self.assertEqual( result, Path( '/root/drive/sub/file.csv' ))
-
-    @patch.object( Gdrive2, '_getSekret', return_value={ 'client_id': 'abc' } )
-    def test_getPath_no_root_in_sekret( self, _ ):
-        """When sekret has no 'path' key, root defaults to empty string."""
-        h = Gdrive2( uri='gdrive2://@alice/file.csv' )
-        result = h.getPath()
-        self.assertEqual( result, Path( 'file.csv' ))
+def test_get_handler_returns_none_for_unknown_scheme():
+    assert Handler.getHandler(scheme="s3", username="alice") is None
 
 
-class TestOpenDecorator( unittest.TestCase ):
+def test_get_handler_dispatches_to_gdrive2():
+    handler = Handler.getHandler(uri="gdrive2://@alice/file.csv")
 
-    @patch.object( Gdrive2, '_getSekret', return_value=MOCK_SEKRET )
-    def test_injects_protocol_and_creds( self, _ ):
-        calls = []
-
-        @fix.open
-        def fake_open( uri, *args, **kwargs ):
-            calls.append(( uri, args, kwargs ))
-
-        fake_open( 'gdrive2://@alice/sub/file.csv', 'rb' )
-        self.assertEqual( len( calls ), 1 )
-        uri, args, kwargs = calls[ 0 ]
-
-        self.assertIsInstance( uri, Path )
-        self.assertIn( 'sub/file.csv', str( uri ))
-        self.assertEqual( args, ( 'rb', ))
-        self.assertEqual( kwargs[ 'protocol' ], 'gdrive2' )
-        self.assertEqual( kwargs[ 'client_id' ], 'abc' )
+    assert isinstance(handler, Gdrive2)
 
 
-class TestFilesystemDecorator( unittest.TestCase ):
+def test_pyswark_handler_get_sekret_returns_empty():
+    handler = Handler.getHandler(scheme="pyswark")
 
-    @patch( 'pyswark.core.fsspec.fix.sekrets_api' )
-    def test_injects_creds_for_target_username( self, mock_api ):
-        mock_api.get.return_value = MOCK_SEKRET
-        calls = []
-
-        @fix.filesystem
-        def fake_fs( protocol, **kwargs ):
-            calls.append(( protocol, kwargs ))
-
-        fake_fs( 'gdrive2', target_username='alice' )
-        protocol, kwargs = calls[ 0 ]
-        self.assertEqual( protocol, 'gdrive2' )
-        self.assertEqual( kwargs[ 'client_id' ], 'abc' )
-
-    def test_no_injection_without_target_username( self ):
-        calls = []
-
-        @fix.filesystem
-        def fake_fs( protocol, **kwargs ):
-            calls.append(( protocol, kwargs ))
-
-        fake_fs( 's3', bucket='my-bucket' )
-        _, kwargs = calls[ 0 ]
-        self.assertIn( 'bucket', kwargs )
-        self.assertNotIn( 'client_id', kwargs )
+    assert handler.getSekret() == {}
 
 
-class TestPyswarkHandler( unittest.TestCase ):
-    """Tests for the pyswark:// fix handler and filesystem."""
+def test_gdrive2_get_sekret_returns_full_creds(monkeypatch):
+    monkeypatch.setattr(Gdrive2, "_getSekret", lambda self: MOCK_SEKRET)
+    handler = Gdrive2(uri="gdrive2://@alice/file.csv")
 
-    def test_dispatches_to_pyswark_handler( self ):
-        h = Handler.getHandler( uri='pyswark://data/df.csv' )
-        self.assertIsInstance( h, Pyswark )
+    sekret = handler.getSekret()
 
-    def test_getPath_returns_absolute( self ):
-        import pyswark
-        h = Pyswark( uri='pyswark:///data/df.csv', scheme='pyswark' )
-        expected = Path( pyswark.__file__ ).parent / 'data/df.csv'
-        self.assertEqual( h.getPath(), expected )
+    assert "path" in sekret
+    assert "client_id" in sekret
 
-    def test_getSekret_returns_empty( self ):
-        h = Pyswark( uri='pyswark://data/df.csv' )
-        self.assertEqual( h.getSekret(), {})
 
-    def test_open_decorator_resolves_pyswark_uri( self ):
-        import pyswark
-        calls = []
+def test_gdrive2_get_path_joins_root_and_relative(monkeypatch):
+    monkeypatch.setattr(Gdrive2, "_getSekret", lambda self: MOCK_SEKRET)
+    handler = Gdrive2(uri="gdrive2://@alice/sub/file.csv")
 
-        @fix.open
-        def fake_open( uri, *args, **kwargs ):
-            calls.append(( uri, kwargs ))
+    assert handler.getPath() == Path("/root/drive/sub/file.csv")
 
-        fake_open( 'pyswark://data/df.csv' )
-        uri, kwargs = calls[ 0 ]
-        self.assertIsInstance( uri, Path )
-        expected = Path( pyswark.__file__ ).parent / 'data/df.csv'
-        self.assertEqual( uri, expected )
-        self.assertEqual( kwargs[ 'protocol' ], 'pyswark' )
 
+def test_gdrive2_get_path_defaults_root_when_sekret_has_no_path(monkeypatch):
+    monkeypatch.setattr(Gdrive2, "_getSekret", lambda self: {"client_id": "abc"})
+    handler = Gdrive2(uri="gdrive2://@alice/file.csv")
+
+    assert handler.getPath() == Path("file.csv")
+
+
+def test_open_decorator_injects_protocol_and_creds(monkeypatch):
+    monkeypatch.setattr(Gdrive2, "_getSekret", lambda self: MOCK_SEKRET)
+    calls = []
+
+    @fix.open
+    def fake_open(uri, *args, **kwargs):
+        calls.append((uri, args, kwargs))
+
+    fake_open("gdrive2://@alice/sub/file.csv", "rb")
+    uri, args, kwargs = calls[0]
+
+    assert isinstance(uri, Path)
+    assert "sub/file.csv" in str(uri)
+    assert args == ("rb",)
+    assert kwargs["protocol"] == "gdrive2"
+    assert kwargs["client_id"] == "abc"
+
+
+def test_filesystem_decorator_injects_creds_for_target_username(monkeypatch):
+    monkeypatch.setattr(fix.sekrets_api, "get", lambda *a, **k: MOCK_SEKRET)
+    calls = []
+
+    @fix.filesystem
+    def fake_fs(protocol, **kwargs):
+        calls.append((protocol, kwargs))
+
+    fake_fs("gdrive2", target_username="alice")
+    protocol, kwargs = calls[0]
+
+    assert protocol == "gdrive2"
+    assert kwargs["client_id"] == "abc"
+
+
+def test_filesystem_decorator_skips_injection_without_target_username():
+    calls = []
+
+    @fix.filesystem
+    def fake_fs(protocol, **kwargs):
+        calls.append((protocol, kwargs))
+
+    fake_fs("s3", bucket="my-bucket")
+    _, kwargs = calls[0]
+
+    assert kwargs["bucket"] == "my-bucket"
+    assert "client_id" not in kwargs
+
+
+def test_get_handler_dispatches_to_pyswark():
+    handler = Handler.getHandler(uri="pyswark://data/df.csv")
+
+    assert isinstance(handler, Pyswark)
+
+
+def test_pyswark_get_path_returns_absolute_package_path():
+    handler = Pyswark(uri="pyswark:///data/df.csv", scheme="pyswark")
+    expected = Path(pyswark.__file__).parent / "data/df.csv"
+
+    assert handler.getPath() == expected
+
+
+def test_pyswark_get_sekret_returns_empty():
+    handler = Pyswark(uri="pyswark://data/df.csv")
+
+    assert handler.getSekret() == {}
+
+
+def test_open_decorator_resolves_pyswark_uri():
+    calls = []
+
+    @fix.open
+    def fake_open(uri, *args, **kwargs):
+        calls.append((uri, kwargs))
+
+    fake_open("pyswark://data/df.csv")
+    uri, kwargs = calls[0]
+    expected = Path(pyswark.__file__).parent / "data/df.csv"
+
+    assert uri == expected
+    assert kwargs["protocol"] == "pyswark"

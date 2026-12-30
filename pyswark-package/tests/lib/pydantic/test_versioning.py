@@ -1,10 +1,11 @@
-import sys
 import textwrap
 from datetime import datetime
 
 import pytest
 from pydantic import ValidationError
 from pyswark.lib.pydantic import BaseModel, registry, ser_des
+
+from lib.helpers import drop_modules
 
 
 class Payload(BaseModel):
@@ -66,6 +67,7 @@ class ClasspathModelV2(ClasspathModel):
 
 def test_anchor_defaults_to_latest_version():
     instance = X(x=1)
+
     assert isinstance(instance, X_v2)
     assert instance.version == 2
     assert instance.v2_method() == "v2"
@@ -73,25 +75,32 @@ def test_anchor_defaults_to_latest_version():
 
 def test_anchor_explicit_version_zero():
     instance = X(x=1, version=0)
+
     assert isinstance(instance, X)
     assert instance.version == 0
 
 
-def test_round_trip_v0_v1_v2():
+@pytest.mark.parametrize(
+    ("factory", "expected_version", "method_name", "expected_method"),
+    [
+        (lambda: X(x=1, version=0), 0, "v0_method", "v0"),
+        (lambda: X_v1(x=2), 1, "v1_method", "v1"),
+        (lambda: X_v2(x=3), 2, "v2_method", "v2"),
+    ],
+    ids=["v0", "v1", "v2"],
+)
+def test_round_trip_v0_v1_v2(factory, expected_version, method_name, expected_method):
+    instance = factory()
     model_uri = X.getModelUri()
-    cases = [
-        (X(x=1, version=0), 0, "v0_method", "v0"),
-        (X_v1(x=2), 1, "v1_method", "v1"),
-        (X_v2(x=3), 2, "v2_method", "v2"),
-    ]
-    for instance, expected_version, method_name, expected_method in cases:
-        payload = instance.toDict()
-        assert payload["model"] == model_uri
-        assert payload["contents"]["version"] == expected_version
-        restored = BaseModel.fromJson(instance.toJson())
-        assert type(restored) is type(instance)
-        assert getattr(restored, method_name)() == expected_method
-        assert restored == instance
+
+    payload = instance.toDict()
+    restored = BaseModel.fromJson(instance.toJson())
+
+    assert payload["model"] == model_uri
+    assert payload["contents"]["version"] == expected_version
+    assert type(restored) is type(instance)
+    assert getattr(restored, method_name)() == expected_method
+    assert restored == instance
 
 
 def test_get_versions_same_for_family():
@@ -100,6 +109,7 @@ def test_get_versions_same_for_family():
         1: f"{X_v1.__module__}.{X_v1.__qualname__}",
         2: f"{X_v2.__module__}.{X_v2.__qualname__}",
     }
+
     assert X.getVersions() == expected
     assert X_v1.getVersions() == expected
     assert X_v2.getVersions() == expected
@@ -111,11 +121,11 @@ def test_clone_as_version_and_latest():
     assert original.v0_method() == "v0"
 
     as_v1 = original.cloneAsVersion(version=1)
+    as_v2 = original.cloneAsVersionLatest()
+
     assert isinstance(as_v1, X_v1)
     assert as_v1.x == 1
     assert as_v1.v1_method() == "v1"
-
-    as_v2 = original.cloneAsVersionLatest()
     assert isinstance(as_v2, X_v2)
     assert as_v2.x == 1
     assert as_v2.v2_method() == "v2"
@@ -123,13 +133,21 @@ def test_clone_as_version_and_latest():
 
 def test_construct_with_explicit_version():
     instance = X(x=1, version=2)
+
     assert isinstance(instance, X_v2)
     assert instance.v2_method() == "v2"
 
 
+def test_constructing_an_unknown_version_raises():
+    with pytest.raises(ValidationError, match="Unknown version 99"):
+        X(x=1, version=99)
+
+
 def test_missing_version_in_envelope_defaults_to_v0():
     envelope = {"model": X.getModelUri(), "contents": {"x": 7}}
+
     restored = BaseModel.fromDict(envelope)
+
     assert isinstance(restored, X)
     assert restored.x == 7
     assert restored.version == 0
@@ -138,6 +156,7 @@ def test_missing_version_in_envelope_defaults_to_v0():
 def test_unknown_version_raises():
     model_uri = X.getModelUri()
     envelope = {"model": model_uri, "contents": {"version": 99, "x": 1}}
+
     with pytest.raises(ValueError, match=model_uri):
         BaseModel.fromDict(envelope)
 
@@ -149,34 +168,44 @@ def test_mismatched_explicit_version_raises():
 
 def test_get_model_uri_is_shared_and_hides_the_sibling_name():
     model_uri = X.getModelUri()
+
     assert model_uri == Payload.__MODEL_URI__
+    assert X.getUri() == model_uri
     assert X_v1.getModelUri() == model_uri
     assert X_v2.getModelUri() == model_uri
     assert "X_v1" not in X_v1.getModelUri()
     assert X_v1.isVersioned()
+    assert X.isVersionedFamily()
+    assert X.getImplementationClass(1) is X_v1
+    assert X.getLatestImplementationClass() is X_v2
     assert not NestedChild.isVersioned()
 
 
 def test_sibling_shares_model_uri_through_the_common_base():
     assert X_v1.getModelUri() == Payload.__MODEL_URI__
+
     restored = X.fromJson(X_v1(x=5).toJson())
+
     assert isinstance(restored, X_v1)
     assert restored.x == 5
 
 
 def test_explicit_model_uri_on_anchor():
     original = WithExplicitModelUri(value="a")
-    assert isinstance(original, WithExplicitModelUriV1)
+
     payload = original.toDict()
+    restored = BaseModel.fromJson(WithExplicitModelUriV1(value="b").toJson())
+
+    assert isinstance(original, WithExplicitModelUriV1)
     assert payload["model"] == WithExplicitModelUri.__MODEL_URI__
     assert payload["contents"]["version"] == 1
     assert WithExplicitModelUriV1.getModelUri() == WithExplicitModelUri.__MODEL_URI__
-    restored = BaseModel.fromJson(WithExplicitModelUriV1(value="b").toJson())
     assert isinstance(restored, WithExplicitModelUriV1)
 
 
 def test_classpath_fallback_without_model_uri():
     expected = f"{ClasspathModel.__module__}.{ClasspathModel.__qualname__}"
+
     assert ClasspathModel.getModelUri() == expected
     assert ClasspathModelV2.getModelUri() == expected
     assert isinstance(ClasspathModel(x=1), ClasspathModelV2)
@@ -187,14 +216,18 @@ def test_versioned_parent_with_unversioned_nested_child():
         createdAt=datetime(2026, 5, 11, 7, 0, 0),
         child=NestedChild(label="nested"),
     )
+
     restored = VersionedParent.fromJson(original.toJson())
+
     assert restored == original
     assert isinstance(restored.child, NestedChild)
 
 
 def test_ser_des_round_trip():
     original = X_v1(x=5)
+
     restored = ser_des.fromJson(ser_des.toJson(original))
+
     assert restored == original
     assert isinstance(restored, X_v1)
 
@@ -214,8 +247,14 @@ def test_register_replaces_same_class_path_on_notebook_rerun():
         registry.register(model_uri, 0, X)
 
 
+def test_unknown_family_lookup_raises():
+    with pytest.raises(ValueError, match="not registered"):
+        registry.versions("pyswark.test.missing.Family")
+
+
 def test_duplicate_version_registration_raises():
     model_uri = X.getModelUri()
+
     with pytest.raises(ValueError, match=model_uri):
 
         class DuplicateV1(Payload):
@@ -304,26 +343,26 @@ def test_first_load_imports_module_and_resolves_version(tmp_path, monkeypatch, v
     uri = f"{module}.Cold"
     contents = {"x": 1} if version is None else {"x": 1, "version": version}
     assert not registry.is_registered(uri)
+
     try:
         restored = ser_des.fromDict({"model": uri, "contents": contents})
         assert type(restored).__name__ == expected
     finally:
-        sys.modules.pop(module, None)
+        drop_modules(module)
 
 
 def test_first_load_rejects_unknown_version(tmp_path, monkeypatch):
     module = "pyswark_cold_start_unknown"
     (tmp_path / f"{module}.py").write_text(
-        "from pyswark.lib.pydantic import BaseModel\n"
-        "class Cold(BaseModel):\n"
-        "    __VERSION__ = 0\n"
+        "from pyswark.lib.pydantic import BaseModel\nclass Cold(BaseModel):\n    __VERSION__ = 0\n"
     )
     monkeypatch.syspath_prepend(str(tmp_path))
+
     try:
         with pytest.raises(ValueError, match="Unknown version 9"):
             ser_des.fromDict({"model": f"{module}.Cold", "contents": {"version": 9}})
     finally:
-        sys.modules.pop(module, None)
+        drop_modules(module)
 
 
 @pytest.mark.parametrize("index", [0, 1, 2])
@@ -335,6 +374,7 @@ def test_nested_family_members_round_trip(index):
         byName={str(i): shape for i, shape in enumerate(shapes)},
         spare=shapes[index],
     )
+
     contents = canvas.toDict()["contents"]
     assert contents["main"] == shapes[index].model_dump(mode="json")
     assert contents["shapes"] == [s.model_dump(mode="json") for s in shapes]
@@ -352,16 +392,17 @@ def test_nested_family_members_round_trip(index):
 
 def test_nested_serialization_keeps_dump_options():
     canvas = Canvas(main=ShapeV2(sides=[1]), spare=ShapeV1(side=2))
-    dumped = canvas.model_dump(include={"main": {"sides"}, "spare": {"color"}})
-    assert dumped == {"main": {"sides": [1]}, "spare": {"color": "red"}}
-    dumped = canvas.model_dump(exclude_defaults=True, exclude={"main": {"sides"}})
-    assert dumped == {"main": {"version": 2}, "spare": {"version": 1, "side": 2}}
+
+    included = canvas.model_dump(include={"main": {"sides"}, "spare": {"color"}})
+    excluded = canvas.model_dump(exclude_defaults=True, exclude={"main": {"sides"}})
+
+    assert included == {"main": {"sides": [1]}, "spare": {"color": "red"}}
+    assert excluded == {"main": {"version": 2}, "spare": {"version": 1, "side": 2}}
 
 
 def test_nested_missing_version_defaults_to_v0():
-    canvas = Canvas.model_validate(
-        {"main": {"side": 1}, "shapes": [{"side": 2, "version": None}]}
-    )
+    canvas = Canvas.model_validate({"main": {"side": 1}, "shapes": [{"side": 2, "version": None}]})
+
     assert type(canvas.main) is Shape
     assert canvas.main.version == 0
     assert type(canvas.shapes[0]) is Shape
@@ -376,6 +417,11 @@ def test_nested_unknown_version_raises(version):
 def test_nested_field_rejects_other_families():
     with pytest.raises(ValidationError):
         Canvas(main=X_v1(x=1))
+
+
+def test_nested_field_rejects_an_unversioned_model():
+    with pytest.raises(ValidationError):
+        Canvas(main=NestedChild(label="nope"))
 
 
 def test_field_typed_as_later_version_stays_strict():
@@ -407,10 +453,12 @@ def test_recursive_family_round_trip():
             Tree(version=0, children=[TreeV2()]),
         ],
     )
+
     contents = tree.toDict()["contents"]
+    restored = Tree.fromJson(tree.toJson())
+
     assert contents["children"][0]["children"][0]["children"][0]["label"] == "deep"
     assert contents["children"][1]["children"][0]["label"] == "branch"
-    restored = Tree.fromJson(tree.toJson())
     assert restored == tree
     assert type(restored.children[0].children[0].children[0]) is TreeV1
 

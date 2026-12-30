@@ -1,39 +1,44 @@
-import unittest
-from unittest.mock import patch, MagicMock
+from pathlib import Path
+
+import pyswark
+from pyswark.core.fsspec import fsspec
+
+from core.fsspec.helpers import MOCK_SEKRET
 
 
-MOCK_SEKRET = { 
-    "path": "/root/drive",
-    "client_id": "abc",
-    "client_secret": "xyz",
- }
+def test_filesystem_with_target_username_forwards_protocol_and_username(monkeypatch):
+    captured = {}
+
+    def fake_filesystem(protocol, **kwargs):
+        captured["protocol"] = protocol
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(fsspec._fsspec, "filesystem", fake_filesystem)
+    monkeypatch.setattr("pyswark.core.fsspec.fix.sekrets_api.get", lambda *a, **k: MOCK_SEKRET)
+
+    fsspec.filesystem("gdrive2", target_username="alice")
+
+    assert captured["protocol"] == "gdrive2"
+    assert captured["target_username"] == "alice"
+    assert captured["client_id"] == "abc"
 
 
-class TestfsspecFilesystem( unittest.TestCase ):
-    """fsspec.filesystem should delegate through fix.filesystem to the underlying fsspec.filesystem."""
+def test_filesystem_plain_forwards_protocol():
+    fs = fsspec.filesystem("file")
 
-    @patch( 'pyswark.core.fsspec.fsspec.filesystem' )
-    @patch( 'pyswark.core.fsspec.fix.sekrets_api' )
-    def test_filesystem_with_target_username( self, mock_api, mock_fs ):
-        mock_api.get.return_value = MOCK_SEKRET
-        mock_fs.return_value = MagicMock()
+    protocol = fs.protocol
+    if isinstance(protocol, (tuple, list)):
+        assert "file" in protocol
+    else:
+        assert protocol == "file"
 
-        from pyswark.core.fsspec import fsspec
-        fsspec.filesystem( 'gdrive2', target_username='alice' )
 
-        # We at least expect delegation with the right protocol and username;
-        # exact sekret lookup behavior is covered in fix tests.
-        mock_fs.assert_called_once()
-        args, kwargs = mock_fs.call_args
-        self.assertEqual( args[ 0 ], 'gdrive2' )
-        self.assertEqual( kwargs.get( 'target_username' ), 'alice' )
+def test_pyswark_filesystem_opens_package_relative_path():
+    fs = fsspec.filesystem("pyswark")
+    expected = Path(pyswark.__file__).parent / "data/df.csv"
 
-    @patch( 'pyswark.core.fsspec.fsspec.filesystem' )
-    def test_filesystem_plain( self, mock_fs ):
-        mock_fs.return_value = MagicMock()
+    with fs.open("data/df.csv", "rb") as fp:
+        body = fp.read()
 
-        from pyswark.core.fsspec import fsspec
-        fsspec.filesystem( 'file' )
-
-        # For plain filesystem calls, we just forward the protocol.
-        mock_fs.assert_called_once_with( 'file' )
+    assert body == expected.read_bytes()
