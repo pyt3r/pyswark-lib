@@ -1,4 +1,4 @@
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.lib.aenum import AliasEnum, Alias
 
 
@@ -13,4 +13,4 @@ class Models( AliasEnum ):
     
     @property
     def klass( self ):        
-        return api.read( self.value )
+        return io.read( self.value )

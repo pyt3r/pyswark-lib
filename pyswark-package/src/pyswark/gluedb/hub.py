@@ -11,8 +11,8 @@ Example
 >>>
 >>> # Create a hub
 >>> hub = hub.Hub()
->>> hub.post('market_data', market_db)
->>> hub.post('config', config_db)
+>>> hub.post(market_db, name='market_data')
+>>> hub.post(config_db, name='config')
 >>>
 >>> # Extract a database from the hub
 >>> market_db = hub.extract('market_data')
@@ -28,7 +28,7 @@ class IoHub( db.Db ):
     """
     A hub containing multiple IoModel instances.
     """
-    AllowedInstances = [ iomodel.IoModel ]
+    allowed_models = ( iomodel.IoModel, )
 
 
 class Hub( db.Db ):
@@ -43,8 +43,8 @@ class Hub( db.Db ):
     -------
     >>> from pyswark.gluedb import hub
     >>> hub = hub.Hub()
-    >>> hub.post('market_data', market_db)
-    >>> hub.post('config', 'file:./config.db')
+    >>> hub.post(market_db, name='market_data')
+    >>> hub.post('file:./config.db', name='config')
     >>> 
     >>> # Extract a database
     >>> market_db = hub.extract('market_data')
@@ -52,7 +52,7 @@ class Hub( db.Db ):
     >>> # Consolidate all databases
     >>> consolidated = hub.toDb()
     """
-    AllowedInstances = [ iomodel.IoModel, db.Base ]
+    allowed_models = ( iomodel.IoModel, db.Base )
     
     def extract( self, name ):
         """
@@ -241,11 +241,11 @@ class Hub( db.Db ):
         Example
         -------
         >>> consolidated = hub.toDb()
-        >>> print(consolidated.getNames())  # All names from all databases
+        >>> print(consolidated.names())  # All names from all databases
         """
         
         new = db.Db()
-        for name in self.getNames():
+        for name in self.names():
             other = self.extract( name )
             new.merge( other )
         

@@ -52,7 +52,7 @@ def test_record_acquire_returns_the_inner_model():
         body=body.Body(model=DataModel(x=1, y="typed")),
     )
 
-    extracted = rec.acquire()
+    extracted = rec.to_model()
 
     assert isinstance(extracted, DataModel)
     assert extracted.x == 1

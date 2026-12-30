@@ -1,11 +1,11 @@
 import pandas
 import pytest
-from pyswark.core.io import api
-from pyswark.core.models import collection, infer, primitive
+from pyswark.core import io
+from pyswark.core.models import collection, primitive, wrap
+from pyswark.core.models.db import DuplicateRecordError
 from pyswark.gluedb.db import Base, Db
 from pyswark.gluedb.models.iomodel import IoModel
 from pyswark.lib.pydantic import ser_des
-from sqlalchemy.exc import IntegrityError
 
 from gluedb.helpers import build_db_1, build_db_2
 
@@ -13,14 +13,14 @@ from gluedb.helpers import build_db_1, build_db_2
 @pytest.fixture
 def db_1_uri(tmp_path):
     path = tmp_path / "db_1.db"
-    api.write(build_db_1(), path.as_uri())
+    io.write(build_db_1(), path.as_uri())
     return path.as_uri()
 
 
 @pytest.fixture
 def db_2_uri(tmp_path):
     path = tmp_path / "db_2.db"
-    api.write(build_db_2(), path.as_uri())
+    io.write(build_db_2(), path.as_uri())
     return path.as_uri()
 
 
@@ -33,11 +33,11 @@ def stocks_csv(tmp_path):
 
 
 def test_acquire_returns_the_stored_dictionary(db_2_uri):
-    db = api.read(db_2_uri)
+    db = io.read(db_2_uri)
 
     record = db.get("d")
 
-    assert record.acquire().extract() == {"g": 7, "h": 8, "i": 9}
+    assert record.to_model().extract() == {"g": 7, "h": 8, "i": 9}
 
 
 def test_base_extract_returns_acquired_contents():
@@ -48,7 +48,7 @@ def test_base_extract_returns_acquired_contents():
 
 
 def test_extract_returns_inline_record_contents(db_2_uri):
-    db = api.read(db_2_uri)
+    db = io.read(db_2_uri)
 
     assert db.extract("c") == {"d": 4, "e": 5, "f": 6}
     assert db.extract("d") == {"g": 7, "h": 8, "i": 9}
@@ -74,7 +74,7 @@ def test_post_reads_a_json_iomodel_string(stocks_csv):
 
 
 def test_json_round_trip_preserves_extracted_record(db_1_uri):
-    db = api.read(db_1_uri)
+    db = io.read(db_1_uri)
 
     restored = ser_des.fromJson(db.toJson())
 
@@ -82,8 +82,8 @@ def test_json_round_trip_preserves_extracted_record(db_1_uri):
 
 
 def test_json_round_trip_after_reposting_an_acquired_model(db_1_uri):
-    db = api.read(db_1_uri)
-    obj = db.get("a").acquire()
+    db = io.read(db_1_uri)
+    obj = db.get("a").to_model()
     db.delete("a")
     db.post(name="a", obj=obj)
 
@@ -99,9 +99,9 @@ def test_json_round_trip_after_reposting_an_acquired_model(db_1_uri):
 )
 def test_post_copies_an_existing_record(db_2_uri, posted):
     db = Db()
-    db.merge(api.read(db_2_uri))
+    db.merge(io.read(db_2_uri))
     record = db.get("c")
-    obj = record.acquire() if posted == "acquire" else record.body
+    obj = record.to_model() if posted == "acquire" else record.body
 
     db.post(obj, name="c.copy")
 
@@ -110,13 +110,13 @@ def test_post_copies_an_existing_record(db_2_uri, posted):
 
 def test_merge_appends_copied_record_names(db_2_uri):
     db = Db()
-    db.merge(api.read(db_2_uri))
+    db.merge(io.read(db_2_uri))
     record = db.get("c")
 
-    db.post(record.acquire(), name="c.copy.1")
+    db.post(record.to_model(), name="c.copy.1")
     db.post(record.body, name="c.copy.2")
 
-    assert db.getNames() == ["c", "d", "c.copy.1", "c.copy.2"]
+    assert db.names() == ["c", "d", "c.copy.1", "c.copy.2"]
 
 
 def test_merge_rejects_a_non_db():
@@ -128,14 +128,14 @@ def test_merge_rejects_a_non_db():
 
 def test_post_rejects_a_duplicate_name():
     db = Db()
-    db.post(infer.Infer("1"), name="a")
+    db.post(wrap("1"), name="a")
 
-    with pytest.raises(IntegrityError, match="UNIQUE constraint failed"):
-        db.post(infer.Infer("2"), name="a")
+    with pytest.raises(DuplicateRecordError, match="already exists"):
+        db.post(wrap("2"), name="a")
 
 
 def test_put_replaces_an_existing_record(db_2_uri):
-    db = api.read(db_2_uri)
+    db = io.read(db_2_uri)
 
     db.put(db.get("d").body, name="c")
 
@@ -180,7 +180,7 @@ def test_enum_lookup_matches_a_name_with_spaces():
 
 def test_extract_returns_an_inferred_value():
     db = Db()
-    db.post(name="valid", obj=infer.Infer("1"))
+    db.post(name="valid", obj=wrap("1"))
 
     assert db.extract("valid") == "1"
 
@@ -188,7 +188,7 @@ def test_extract_returns_an_inferred_value():
 def test_post_rejects_a_plain_integer():
     db = Db()
 
-    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented for type"):
+    with pytest.raises(TypeError, match="cannot store"):
         db.post(name="invalid", obj=1)
 
 
@@ -216,7 +216,7 @@ def test_post_iomodel_extracts_csv_contents(stocks_csv):
     record = db.post(IoModel.fromArgs(str(path)), name="stocks")
 
     assert record.info.name == "stocks"
-    iomodel = db.getByName("stocks").body.extract()
+    iomodel = db.get("stocks").body.extract()
     assert isinstance(iomodel, IoModel)
     pandas.testing.assert_frame_equal(iomodel.extract(), frame)
 
@@ -253,7 +253,7 @@ def test_post_iomodel_from_args_list_extracts_csv_contents(stocks_csv):
 def test_post_unreadable_string_is_rejected():
     db = Db()
 
-    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented for type"):
+    with pytest.raises(TypeError, match="cannot store"):
         db.post("{", name="missing")
 
 
@@ -274,7 +274,7 @@ def test_get_by_name_returns_posted_typed_values(name, obj, expected):
 
     db.post(obj, name=name)
 
-    assert db.getByName(name).body.extract().extract() == expected
+    assert db.get(name).body.extract().extract() == expected
 
 
 def test_post_rejects_a_disallowed_type():
@@ -283,7 +283,7 @@ def test_post_rejects_a_disallowed_type():
 
     db = Db()
 
-    with pytest.raises(NotImplementedError, match="not implemented for type"):
+    with pytest.raises(TypeError, match="cannot store"):
         db.post(Other(), name="test")
 
 
@@ -292,14 +292,14 @@ def test_iomodel_load_persists_extracted_changes(tmp_path):
     pandas.DataFrame({"product": ["A", "B"], "sales": [100, 200]}).to_csv(csv_path, index=True)
     db = Db()
     db.post(IoModel.fromArgs(str(csv_path), kwWrite={"overwrite": True}), name="sales")
-    iomodel = db.getByName("sales").body.extract()
+    iomodel = db.get("sales").body.extract()
     frame = iomodel.extract()
     frame["sales"] = frame["sales"] * 1.1
 
     iomodel.load(frame)
 
     expected = pandas.DataFrame({"product": ["A", "B"], "sales": [110.0, 220.0]})
-    pandas.testing.assert_frame_equal(db.getByName("sales").body.extract().extract(), expected)
+    pandas.testing.assert_frame_equal(db.get("sales").body.extract().extract(), expected)
 
 
 def test_acquire_load_persists_extracted_changes(tmp_path):
@@ -320,11 +320,11 @@ def test_delete_allows_reposting_the_same_name():
     db = Db()
     db.post(primitive.String("original"), name="value")
 
-    deleted = db.deleteByName("value")
+    deleted = db.delete("value")
 
     assert deleted is True
-    assert db.getByName("value") is None
+    assert db.get("value") is None
 
     db.post(primitive.String("updated"), name="value")
 
-    assert db.getByName("value").body.extract().extract() == "updated"
+    assert db.get("value").body.extract().extract() == "updated"

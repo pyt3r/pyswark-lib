@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from pyswark.core import extractor
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.core.models import db
 from pyswark.lib.pydantic import base
 
@@ -12,63 +12,10 @@ from pyswark.gluedb.models import iomodel
 class Base( db.Db ):
 
     def acquire( self, name ):
-        return self.get( name ).acquire()
+        return self.get( name ).to_model()
 
     def extract( self, name ):
         return self.acquire( name ).extract()
-
-    def get( self, name ):
-        """
-        Get a record by name (alias for getByName).
-        
-        Parameters
-        ----------
-        name : str
-            The name of the record to retrieve.
-        
-        Returns
-        -------
-        Record
-            The record with the given name, or None if not found.
-        """
-        return self.getByName( name )
-
-    def delete( self, name ):
-        """
-        Delete a record by name (alias for deleteByName).
-        
-        Parameters
-        ----------
-        name : str
-            The name of the record to delete.
-        
-        Returns
-        -------
-        bool
-            True if the record was deleted, False if it didn't exist.
-        """
-        return self.deleteByName( name )
-
-
-    def merge( self, other ):
-        """
-        Merge records from another database into this one.
-        
-        Parameters
-        ----------
-        other : Db
-            Another GlueDb instance to merge from.
-        
-        Example
-        -------
-        >>> db1.merge(db2)  # Adds all records from db2 to db1
-        """
-        if not isinstance( other, db.Db ):
-            raise TypeError( f"can only merge type Db, got type={type(other)}" )
-
-        for rec in other.records:
-            self.put( rec, name=rec.info.name )
-        
 
 
 class Db( Base ):
@@ -94,54 +41,38 @@ class Db( Base ):
     >>> db = db.Db()
     >>> 
     >>> # Post records
-    >>> db.post('prices', 'file:./prices.csv')
-    >>> db.post('config', {'window': 60})
+    >>> db.post('file:./prices.csv', name='prices')
+    >>> db.post({'uri': 'file:./config.json'}, name='config')
     >>> 
     >>> # Extract data
     >>> prices = db.extract('prices')
     >>> 
     >>> # List all names
-    >>> print(db.getNames())  # [ 'prices', 'config' ]
+    >>> print(db.names())  # [ 'prices', 'config' ]
     """
     IOMODEL: ClassVar = iomodel.IoModel
-    AllowedInstances = [ IOMODEL, base.BaseModel ]
+    allowed_models = ( IOMODEL, base.BaseModel )
 
-    @classmethod
-    def _post_fallback( cls, obj, name=None ):
-        _, obj, name = cls._post_fallback_ioModel( obj, name=name )
-        return obj, name
+    def _to_record( self, obj, name ):
+        if isinstance( obj, base.BaseModel ):
+            return super()._to_record( obj, name )
 
-    @classmethod
-    def _post_fallback_ioModel( cls, obj, name=None, success=False ):
-        _, obj, name = cls._post_fallback_uri( obj, name )
-
-        if isinstance( obj, dict ):
-            name = obj.get( 'name', name )
-            obj  = cls.IOMODEL( **obj )
-
-        elif isinstance( obj, (list, tuple )):
-            obj = cls.IOMODEL.fromArgs( *obj )
-
-        return success, obj, name
-
-    @classmethod
-    def _post_fallback_uri( cls, obj, name=None, success=False ):
-
-        if isinstance( obj, Path ):
-            obj = str( obj )
-
-        if isinstance( obj, str ):
-            if api.isUri( obj ):
-                obj     = { 'uri' : str( obj ) }
-                success = True
+        parsed = str( obj ) if isinstance( obj, Path ) else obj
+        if isinstance( parsed, str ):
+            if io.can_read( parsed ):
+                parsed = { 'uri': parsed }
             else:
                 try:
-                    obj     = api.read( obj, datahandler='string' ) # json to dict 
-                    success = True
-                except:
-                    success = False
+                    parsed = io.parse( parsed )
+                except ValueError:
+                    pass
 
-        return success, obj, name
+        if isinstance( parsed, dict ):
+            name = parsed.get( 'name', name )
+            obj  = self.IOMODEL( **parsed )
+        elif isinstance( parsed, ( list, tuple )):
+            obj = self.IOMODEL.fromArgs( *parsed )
+        return super()._to_record( obj, name )
 
     def extract( self, name ):
         """
@@ -163,13 +94,13 @@ class Db( Base ):
         
         Example
         -------
-        >>> db.post('prices', 'file:./prices.csv')
+        >>> db.post('file:./prices.csv', name='prices')
         >>> prices_df = db.extract('prices')
         """
         record = self.get( name )
         model  = self._handle( record, self.IOMODEL.extract )
 
-        if isinstance( model, extractor.Extractor ):
+        if extractor.is_extractor( model ):
             return model.extract()
 
         return model
@@ -187,7 +118,7 @@ class Db( Base ):
         return self._handle( record, self.IOMODEL.acquireLoad )
 
     def _handle( self, record, method, *args, **kwargs ):
-        model = record.acquire()
+        model = record.to_model()
         
         if isinstance( model, self.IOMODEL ):
             return method( model, *args, **kwargs )

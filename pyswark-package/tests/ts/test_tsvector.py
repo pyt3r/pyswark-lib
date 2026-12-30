@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 from pydantic import ValidationError
-from pyswark.core.models.datetime import DatetimeList
 from pyswark.tensor.tensor import Vector
+from pyswark.ts.datetime import DatetimeList
 from pyswark.ts.tsvector import TsVector
 
 LIST_INDEX = ["2025-01", "2025-03", "2025-05", "2025-07", "2025-09", "2025-11"]
@@ -12,7 +12,7 @@ PERIOD_VALUES = [2.2, 4.4, 6.6, 8.8, 10.10, 12.12]
 
 
 def index_strings(ts):
-    return [str(value) for value in ts.dt]
+    return [str(value) for value in ts.to_numpy()]
 
 
 def test_accepts_a_list_of_month_strings():

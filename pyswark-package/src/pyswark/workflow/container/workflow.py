@@ -51,7 +51,7 @@ class WorkflowContainer( BaseContainer ):
         reservedNames = [ 'workflow', 'state', 'frames' ]
         self.validateContainerName( reservedNames )
 
-        missing = sorted( set( reservedNames ) - set( self.ioHub.getNames( )))
+        missing = sorted( set( reservedNames ) - set( self.ioHub.names()))
         if missing:
             raise ValueError( f"workflow not found in container: {self.path}" )
 

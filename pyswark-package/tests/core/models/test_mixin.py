@@ -1,3 +1,6 @@
+import importlib
+import sys
+
 import pytest
 from pyswark.core.models.mixin import TypeCheck
 from pyswark.lib.pydantic import base
@@ -101,3 +104,26 @@ def test_check_if_instance_rejects_the_wrong_class():
 
     with pytest.raises(ValueError, match="is not an instance"):
         TypeCheck.checkIfInstance(parent, ChildModel)
+
+
+@pytest.mark.parametrize("prefix", ["python:", "python://"])
+def test_import_type_accepts_a_python_uri(prefix):
+    assert TypeCheck.importType(f"{prefix}pyswark.lib.pydantic.base.BaseModel") is base.BaseModel
+
+
+def test_import_type_raises_file_not_found_for_unknown_path():
+    with pytest.raises(FileNotFoundError, match="no_such_module.Thing"):
+        TypeCheck.importType("no_such_module.Thing")
+
+
+def test_import_type_sees_the_new_class_after_a_reload(tmp_path, monkeypatch):
+    (tmp_path / "mixin_reload_target.py").write_text("class Thing:\n    pass\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    try:
+        first = TypeCheck.importType("mixin_reload_target.Thing")
+        module = importlib.reload(sys.modules["mixin_reload_target"])
+
+        assert TypeCheck.importType("mixin_reload_target.Thing") is module.Thing
+        assert module.Thing is not first
+    finally:
+        sys.modules.pop("mixin_reload_target", None)

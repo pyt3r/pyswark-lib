@@ -78,3 +78,7 @@ def test_body_sqlmodel_round_trip_preserves_the_inner_model():
     assert isinstance(extracted, SampleModel)
     assert extracted.a == 99
     assert extracted.b == "database"
+
+
+def test_body_base_is_the_model_class():
+    assert body.Body.Base is base.BaseModel

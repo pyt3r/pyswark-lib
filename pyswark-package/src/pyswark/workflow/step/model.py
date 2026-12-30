@@ -5,7 +5,7 @@ from typing import Any, ClassVar
 
 from pydantic import Field, field_validator
 
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.lib.pydantic import base
 
 
@@ -25,9 +25,9 @@ class IODef( base.BaseModel ):
     ``pjson`` for ``slot.pjson``). Default matches :data:`DEFAULT_STATE_SLOT_EXTENSION`.
     Leading dots are stripped if present.
 
-    ``datahandler`` is passed to :func:`pyswark.core.io.api.read` /
-    :func:`pyswark.core.io.api.write` when non-empty; otherwise the handler is
-    guessed from the URI (see :mod:`pyswark.core.io.guess`).
+    ``datahandler`` is the ``format`` passed to :func:`pyswark.core.io.read` /
+    :func:`pyswark.core.io.write` when non-empty; otherwise the format is
+    chosen from the URI's extension.
     """
 
     extension   : str = DEFAULT_STATE_SLOT_EXTENSION
@@ -122,12 +122,12 @@ class ParseExecuteMethod( base.BaseModel ):
     @field_validator( "model", mode="before" ) 
     def _model( cls, model: type[ StepModel ] | str ):
         if isinstance( model, str ):
-            return api.read( ParseExecuteMethod._pythonUri( model ), datahandler="python" )
+            return io.read( ParseExecuteMethod._pythonUri( model ) )
         return model
 
     def _resolveModelClass( self ) -> type[ StepModel ]:
-        """Load model class from its python:// URI (reloads module from disk)."""
-        return api.read( self._pythonUri( self.model ), datahandler="python" )
+        """Load model class from its python:// URI."""
+        return io.read( self._pythonUri( self.model ) )
 
     def getSource( self ) -> str:
         """Return dedented source code for the model execute method.

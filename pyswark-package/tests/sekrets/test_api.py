@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from pyswark.core.io import api as io_api
+from pyswark.core import io
 from pyswark.gluedb import hub as gluedb_hub
 from pyswark.sekrets import api, settings
 
@@ -12,23 +12,23 @@ from sekrets.helpers import build_toy_db
 def toy_settings(tmp_path):
     db = build_toy_db()
     uri = Path(tmp_path) / "toy-example.pjson"
-    io_api.write(db, uri, datahandler="pjson")
+    io.write(db, uri, format="pjson")
     return db, settings.Base.createDynamically({"TEST": uri}, "Settings")
 
 
 def test_pjson_write_materializes_file_backed_catalog(tmp_path):
     db = build_toy_db()
     catalog = tmp_path / "toy.db"
-    io_api.write(db, catalog)
-    loaded = io_api.read(catalog)
+    io.write(db, catalog)
+    loaded = io.read(catalog)
     pjson = tmp_path / "toy.pjson"
 
-    io_api.write(loaded, pjson, datahandler="pjson")
-    restored = io_api.read(pjson)
-    loaded.dispose()
+    io.write(loaded, pjson, format="pjson")
+    restored = io.read(pjson)
+    loaded.close()
 
-    assert set(restored.getNames()) == {"woody", "buzz"}
-    restored.dispose()
+    assert set(restored.names()) == {"woody", "buzz"}
+    restored.close()
 
 
 def test_hub_posts_pjson_catalog_and_extracts_names(toy_settings):
@@ -38,8 +38,8 @@ def test_hub_posts_pjson_catalog_and_extracts_names(toy_settings):
     hub.post(toy.TEST.uri, name=toy.TEST.name)
     extracted = hub.extract(toy.TEST.name)
 
-    assert toy.TEST.name in hub.getNames()
-    assert set(extracted.getNames()) == {"woody", "buzz"}
+    assert toy.TEST.name in hub.names()
+    assert set(extracted.names()) == {"woody", "buzz"}
 
 
 def test_post_adds_another_sekret_from_yaml(toy_settings):
@@ -53,7 +53,7 @@ description: Mr. Potato Head - Detachable parts, detachable heart
 
     db.post(extra)
 
-    assert set(db.getNames()) == {"woody", "buzz", "mr_potato_head"}
+    assert set(db.names()) == {"woody", "buzz", "mr_potato_head"}
 
 
 def test_acquire_and_extract_return_stored_sekrets(toy_settings):
@@ -93,13 +93,13 @@ def test_get_without_protocol_extracts_from_consolidated_hub(mocked_hub):
 def test_get_db_returns_protocol_database(mocked_hub):
     db = api.getDb("TEST")
 
-    assert "woody" in db.getNames()
+    assert "woody" in db.names()
 
 
 def test_db_factory_returns_empty_sekrets_db():
     db = api.Db()
 
-    assert db.getNames() == []
+    assert db.names() == []
 
 
 def test_sekret_returns_generic_model_class():

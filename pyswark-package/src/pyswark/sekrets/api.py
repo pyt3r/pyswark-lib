@@ -19,7 +19,7 @@ Example
 >>> creds = api.get('myusername', 'sgdrive2')
 """
 
-from pyswark.core.io import api
+from pyswark.core import io
 
 
 def get( name, protocol=None ):
@@ -60,7 +60,7 @@ def getHub():
         The hub containing all protocol-specific secret databases.
     """
     from pyswark.sekrets import hubdata
-    return api.read( f"python://{ hubdata.__name__}.HUB" )
+    return io.read( f"python://{ hubdata.__name__}.HUB" )
 
 
 def getDb( protocol ):

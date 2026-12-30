@@ -25,7 +25,7 @@ def test_extract_resolves_settings_alias(as_keyword):
     extracted_alias = hub.extract(name=alias) if as_keyword else hub.extract(alias)
     extracted_canonical = hub.extract(canonical)
 
-    assert extracted_alias.getNames() == extracted_canonical.getNames()
+    assert extracted_alias.names() == extracted_canonical.names()
     assert extracted_alias.extract("alice") == extracted_canonical.extract("alice")
 
 
@@ -60,8 +60,8 @@ def test_load_resolves_settings_alias():
 
     hub.load(db, "gdrive2")
 
-    assert "gdrive2" not in hub.getNames()
-    assert Settings.GDRIVE2.name in hub.getNames()
+    assert "gdrive2" not in hub.names()
+    assert Settings.GDRIVE2.name in hub.names()
 
 
 def test_post_put_and_merge_to_db_resolve_alias():
@@ -73,6 +73,6 @@ def test_post_put_and_merge_to_db_resolve_alias():
     hub.putToDb(generic_model.Sekret(sekret="updated"), "gdrive2", name="alice")
     hub.mergeToDb(extra, "gdrive2")
 
-    names = set(hub.extract("GDRIVE2").getNames())
+    names = set(hub.extract("GDRIVE2").names())
     assert names == {"alice", "bob", "carol"}
     assert hub.extractFromDb("gdrive2", "alice")["sekret"] == "updated"

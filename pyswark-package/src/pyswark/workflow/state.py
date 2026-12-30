@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from pyswark.core.models.infer import Infer
+from pyswark.core.models import wrap
 from pyswark.lib.pydantic import base
 
 from pyswark.gluedb import db
@@ -111,7 +111,7 @@ class StateWithGlueDb( Interface ):
     def post( self, data: Any, name: str ):
 
         if not isinstance( data, BaseModel ):
-            data = Infer( data )
+            data = wrap( data )
 
         if name in self and self.mutable:
             self.backend.put( data, name=name )
@@ -123,7 +123,7 @@ class StateWithGlueDb( Interface ):
         self.backend.delete( name )
 
     def getNames( self ) -> list[ str ]:
-        return sorted( self.backend.getNames( ))
+        return sorted( self.backend.names())
 
     def __contains__( self, name: str ):
         """ checks if the state contains the data """

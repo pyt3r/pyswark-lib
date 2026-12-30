@@ -19,7 +19,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from pyswark.core.io import api
+from pyswark.core import io
 
 
 LOCK_DIRNAME = ".pyswark-locks"
@@ -101,7 +101,7 @@ def catalogLock( catalogPath: Path | str ) -> FileLock:
     return fileLock( lock_path )
 
 
-def atomicWrite( data, uri: Path | str, datahandler: str | None = None, **kw ):
+def atomicWrite( data, uri: Path | str, datahandler: str | None = None, *, format: str | None = None, **kw ):
     """
     Write *data* to *uri* via temp-file + :func:`os.replace`.
 
@@ -111,20 +111,28 @@ def atomicWrite( data, uri: Path | str, datahandler: str | None = None, **kw ):
     that a reader sees the file in its old or new state, never partially
     written.
 
-    When *datahandler* is omitted, it is resolved from the **target** URI's
+    When *format* is omitted, it is resolved from the **target** URI's
     extension. The temp file uses a unique, hidden name whose own extension
-    may not match any registered handler, so passing the resolved name through
-    to :func:`pyswark.core.io.api.write` is required.
+    may not match any registered format, so passing the resolved name through
+    to :func:`pyswark.core.io.write` is required. *datahandler* is a
+    deprecated alias of *format*.
     """
+    if datahandler:
+        from pyswark.core import _compat
+        _compat.warn( "datahandler", "format" )
+        format = format or datahandler
     target = Path( uri )
     target.parent.mkdir( parents=True, exist_ok=True )
-    if not datahandler:
-        datahandler = _resolveDataHandlerName( target )
+    if not format:
+        found = io.find_format( target )
+        if found is None:
+            raise ValueError( f"no format found for {str( target )!r}; pass format=" )
+        format = found.name
     # Hidden prefix (".") so BaseContainer.getDirNames skips it; suffix preserved
     # for human readability (handler is passed explicitly above).
     tmp = target.parent / f".{target.stem}.{os.getpid()}.{threading.get_ident()}.tmp{target.suffix}"
     try:
-        api.write( data, tmp, datahandler=datahandler, overwrite=True, **kw )
+        io.write( data, tmp, format=format, overwrite=True, **kw )
         os.replace( tmp, target )
     except Exception:
         try:
@@ -132,21 +140,3 @@ def atomicWrite( data, uri: Path | str, datahandler: str | None = None, **kw ):
         except FileNotFoundError:
             pass
         raise
-
-
-def _resolveDataHandlerName( target: Path ) -> str | None:
-    """Return a DataHandler enum name for *target* by extension; ``None`` if unknown."""
-    from pyswark.core.io import guess as _guess
-    from pyswark.core.io.datahandler import DataHandler
-
-    try:
-        klass = _guess.api( str( target ))
-    except Exception:
-        return None
-    for member in DataHandler:
-        try:
-            if DataHandler.get( member.name ) is klass:
-                return member.name
-        except Exception:
-            continue
-    return None

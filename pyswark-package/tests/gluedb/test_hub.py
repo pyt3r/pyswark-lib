@@ -1,7 +1,7 @@
 import pandas
 import pytest
 from pydantic import ValidationError
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.core.models import collection
 from pyswark.gluedb import hub as hub_module
 from pyswark.lib.pydantic import base, ser_des
@@ -12,21 +12,21 @@ from gluedb.helpers import build_db_1, build_db_2, build_hub
 @pytest.fixture
 def hub_uri(tmp_path):
     path = tmp_path / "hub.db"
-    api.write(build_hub(), path.as_uri())
+    io.write(build_hub(), path.as_uri())
     return path.as_uri()
 
 
 @pytest.fixture
 def uri_backed_hub(tmp_path):
     db_uri = (tmp_path / "db_1.db").as_uri()
-    api.write(build_db_1(), db_uri)
+    io.write(build_db_1(), db_uri)
     hub = hub_module.Hub()
     hub.post(db_uri, name="db_1")
     return hub, db_uri
 
 
 def test_extract_returns_a_database_from_a_saved_hub(hub_uri):
-    hub = api.read(hub_uri)
+    hub = io.read(hub_uri)
 
     db = hub.extract("db_2")
 
@@ -34,19 +34,19 @@ def test_extract_returns_a_database_from_a_saved_hub(hub_uri):
 
 
 def test_to_db_consolidates_every_hub_record(hub_uri):
-    hub = api.read(hub_uri)
+    hub = io.read(hub_uri)
 
     db = hub.toDb()
 
-    assert db.getNames() == ["a", "b", "c", "d"]
+    assert db.names() == ["a", "b", "c", "d"]
 
 
 def test_json_round_trip_preserves_hub_names(hub_uri):
-    hub = api.read(hub_uri)
+    hub = io.read(hub_uri)
 
     restored = ser_des.fromJson(hub.toJson())
 
-    assert hub.getNames() == restored.getNames()
+    assert hub.names() == restored.names()
 
 
 def test_post_copies_a_database_into_the_hub():
@@ -56,7 +56,7 @@ def test_post_copies_a_database_into_the_hub():
 
     hub.post(name="db_2.copy", obj=record.body)
 
-    assert hub.getNames() == ["db_1", "db_2", "db_2.copy"]
+    assert hub.names() == ["db_1", "db_2", "db_2.copy"]
     assert hub.extract("db_2").toDict() == hub.extract("db_2.copy").toDict()
 
 
@@ -65,7 +65,7 @@ def test_put_replaces_a_database_in_the_hub():
 
     hub.put(name="db_2", obj=hub.get("db_1").body)
 
-    assert hub.extract("db_2").getNames() == ["a", "b"]
+    assert hub.extract("db_2").names() == ["a", "b"]
 
 
 def test_post_to_db_persists_to_the_uri(uri_backed_hub):
@@ -74,8 +74,8 @@ def test_post_to_db_persists_to_the_uri(uri_backed_hub):
     record = hub.postToDb(collection.Dict({"persisted": 42}), "db_1", name="persisted_entry")
 
     assert record.info.name == "persisted_entry"
-    stored = api.read(db_uri)
-    assert "persisted_entry" in stored.getNames()
+    stored = io.read(db_uri)
+    assert "persisted_entry" in stored.names()
     assert stored.extract("persisted_entry") == {"persisted": 42}
 
 
@@ -138,7 +138,7 @@ def test_put_to_db_persists_to_the_uri(uri_backed_hub):
 
     hub.putToDb(collection.Dict({"a": 100}), "db_1", name="a")
 
-    assert api.read(db_uri).extract("a") == {"a": 100}
+    assert io.read(db_uri).extract("a") == {"a": 100}
 
 
 def test_put_to_db_reads_a_name_from_a_plain_dict():
@@ -176,7 +176,7 @@ def test_merge_to_db_updates_an_inline_database():
 
     hub.mergeToDb(build_db_2(), "db_1")
 
-    assert hub.extract("db_1").getNames() == ["a", "b", "c", "d"]
+    assert hub.extract("db_1").names() == ["a", "b", "c", "d"]
 
 
 def test_delete_from_db_updates_an_inline_database():
@@ -185,7 +185,7 @@ def test_delete_from_db_updates_an_inline_database():
     deleted = hub.deleteFromDb("db_1", "b")
 
     assert deleted is True
-    assert "b" not in hub.extract("db_1").getNames()
+    assert "b" not in hub.extract("db_1").names()
 
 
 def test_delete_from_db_persists_to_the_uri(uri_backed_hub):
@@ -194,7 +194,7 @@ def test_delete_from_db_persists_to_the_uri(uri_backed_hub):
     deleted = hub.deleteFromDb("db_1", "b")
 
     assert deleted is True
-    assert "b" not in api.read(db_uri).getNames()
+    assert "b" not in io.read(db_uri).names()
 
 
 def test_delete_from_db_returns_false_for_a_missing_record():
@@ -205,13 +205,13 @@ def test_delete_from_db_returns_false_for_a_missing_record():
 
 def test_merge_to_db_persists_to_the_uri(tmp_path):
     db_uri = (tmp_path / "db_merged.db").as_uri()
-    api.write(build_db_1(), db_uri)
+    io.write(build_db_1(), db_uri)
     hub = hub_module.Hub()
     hub.post(db_uri, name="db_main")
 
     hub.mergeToDb(build_db_2(), "db_main")
 
-    assert sorted(api.read(db_uri).getNames()) == ["a", "b", "c", "d"]
+    assert sorted(io.read(db_uri).names()) == ["a", "b", "c", "d"]
 
 
 def test_load_writes_a_database_to_the_hub_uri(tmp_path):
@@ -221,18 +221,18 @@ def test_load_writes_a_database_to_the_hub_uri(tmp_path):
 
     hub.load(build_db_1(), name="db_1")
 
-    assert api.read(path.as_uri()).getNames() == ["a", "b"]
+    assert io.read(path.as_uri()).names() == ["a", "b"]
 
 
 def test_post_to_db_persists_an_in_memory_uri(tmp_path):
     path = tmp_path / "db_1.pjson"
-    api.write(build_db_1(), path.as_uri())
+    io.write(build_db_1(), path.as_uri())
     hub = hub_module.Hub()
     hub.post(path.as_uri(), name="db_1")
 
     hub.postToDb(collection.Dict({"persisted": 42}), "db_1", name="persisted_entry")
 
-    assert api.read(path.as_uri()).extract("persisted_entry") == {"persisted": 42}
+    assert io.read(path.as_uri()).extract("persisted_entry") == {"persisted": 42}
 
 
 def test_get_from_db_rejects_a_non_database_entry(tmp_path):

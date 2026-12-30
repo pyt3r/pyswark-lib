@@ -5,6 +5,8 @@ from sqlmodel import SQLModel, Field, Relationship
 
 from pyswark.lib.pydantic import base
 
+from pyswark.core import _compat
+
 from pyswark.core.models.body import Body, BodySQLModel
 from pyswark.core.models.info import Info, InfoSQLModel
 
@@ -20,8 +22,11 @@ class Record( base.BaseModel ):
             info = Info( **info )
         return info
 
-    def acquire( self ):
+    def to_model( self ):
+        """Return the model stored in this record."""
         return self.body.extract()
+
+    acquire = _compat.alias( to_model, 'acquire' )
 
     def asSQLModel( self ):
         return RecordSQLModel(

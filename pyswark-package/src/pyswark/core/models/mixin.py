@@ -1,3 +1,51 @@
+import sys
+from functools import lru_cache
+from types import ModuleType
+
+from pyswark.lib.locate import locate
+
+
+@lru_cache( maxsize=4096 )
+def _resolve( path ):
+    """Locate ``path`` once and remember which module holds it."""
+    target = path
+    if target.startswith( 'python:' ):
+        target = target[ len( 'python:' ): ].lstrip( '/' )
+    try:
+        obj = locate( target )
+    except LookupError as exc:
+        raise FileNotFoundError( target ) from exc
+
+    parts = target.split( '.' )
+    for split in range( len( parts ), 0, -1 ):
+        module_name = '.'.join( parts[ :split ])
+        module = sys.modules.get( module_name )
+        if isinstance( module, ModuleType ):
+            attrs = tuple( parts[ split: ])
+            if _walk( module, attrs ) is obj:
+                return module_name, attrs, obj
+    return None, (), obj
+
+
+def _walk( obj, attrs ):
+    for attr in attrs:
+        obj = getattr( obj, attr, None )
+    return obj
+
+
+def _locate_cached( path ):
+    module_name, attrs, obj = _resolve( path )
+    if module_name is None:
+        return obj
+    # Re-read the attribute so a reloaded module yields its new class.
+    module = sys.modules.get( module_name )
+    current = _walk( module, attrs ) if module is not None else None
+    if current is None:
+        _resolve.cache_clear()
+        return _resolve( path )[ 2 ]
+    return current
+
+
 class TypeCheck:
 
     @classmethod
@@ -55,12 +103,8 @@ class TypeCheck:
 
     @staticmethod
     def importType( klass ):
-        from pyswark.core.io import api
-
-
         if isinstance( klass, str ):
-            with api.verbosity( 'WARNING' ):
-                return api.read( klass, datahandler='python' )
+            return _locate_cached( klass )
         klass = klass if isinstance( klass, type ) else type( klass )
         return klass
 

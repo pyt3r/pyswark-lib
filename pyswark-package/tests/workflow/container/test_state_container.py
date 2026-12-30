@@ -1,5 +1,5 @@
 import pytest
-from pyswark.core.io import api
+from pyswark.core import io
 from pyswark.lib.pydantic import base
 from pyswark.workflow.container.state import StateContainer
 
@@ -26,8 +26,8 @@ def test_layout_has_state_hub_and_nested_gluedb(state_builder):
     assert (root / "state.db").exists()
     assert (root / "inputs.gluedbc" / "inputs.db").exists()
     assert (root / "outputs.gluedbc" / "outputs.db").exists()
-    hub = api.read(root / "state.db")
-    assert set(hub.getNames()) == {"inputs", "outputs"}
+    hub = io.read(root / "state.db")
+    assert set(hub.names()) == {"inputs", "outputs"}
 
 
 def test_validation_rejects_overlapping_names(tmp_path):

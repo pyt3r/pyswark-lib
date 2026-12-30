@@ -1,7 +1,7 @@
-from pyswark.core import extractor
+from pyswark.lib.pydantic import base
 
 
-class Sekret( extractor.Extractor ):
+class Sekret( base.BaseModel ):
 
     def extract( self ):
         return self.model_dump()

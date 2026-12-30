@@ -57,13 +57,13 @@ Read and write data from any URI:
 
 .. code-block:: python
 
-   from pyswark.core.io import api
+   from pyswark.core import io
 
    # Read from local file
-   df = api.read('file:./data.csv')
+   df = io.read('file:./data.csv')
 
    # Write to file
-   api.write(df, 'file:./output.csv')
+   io.write(df, 'file:./output.csv')
 
 
 3. Data Catalogs with GlueDb
@@ -73,12 +73,12 @@ Create and use data catalogs:
 
 .. code-block:: python
 
-   from pyswark.core.io import api
+   from pyswark.core import io
    from pyswark.core.models import collection
 
    # Connect to existing catalog
-   db = api.read('pyswark://data/sma-example.pjson')
-   print(db.getNames())  # ['JPM', 'BAC', 'kwargs']
+   db = io.read('pyswark://data/sma-example.pjson')
+   print(db.names())  # ['JPM', 'BAC', 'kwargs']
 
    # Extract data by name
    jpm_data = db.extract('JPM')
@@ -96,36 +96,27 @@ Create and use data catalogs:
    new_kwargs   = new_db.extract('kwargs')
 
    # persist the new catalog
-   from pyswark.core.io import api
-   api.write( new_db, 'file:./new.gluedb' )
+   from pyswark.core import io
+   io.write( new_db, 'file:./new.gluedb' )
 
 
-4. Persistence with Db.connect
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+4. Persistence with Db.open
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Persist a GlueDb catalog to a ``.gluedb`` file with ``Db.connect()``.
-Changes made inside the ``with`` block are written to the file on successful exit
-when ``persist=True``:
+``Db.open()`` opens a SQLite catalog file and creates it when it is missing.
+Each write is saved immediately:
 
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
-   from pyswark.core.models import collection
-   from pyswark.core.io import api
+   from pyswark.core.models import wrap
 
-   # Create an initial catalog and save it
-   db = Db()
-   db.post('pyswark://data/sma-example.pjson', name='JPM')
-   api.write(db, 'file:./catalog.pjson')
+   with Db.open('catalog.gluedb') as db:
+       db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
+       db.post(wrap({'window': 60}), name='kwargs')
 
-   # Re-open with persist=True — auto-saves on exit
-   with Db.connect('file:./catalog.pjson', persist=True) as db:
-       db.post(collection.Dict({'window': 60}), name='kwargs')
-
-   # Changes are persisted
-   db = Db.connect('file:./catalog.pjson')
-   print(db.getNames())  # ['JPM', 'kwargs']
-
+   with Db.open('catalog.gluedb') as db:
+       print(db.names())  # ['JPM', 'kwargs']
 
 5. Time Series with DatetimeList and TsVector
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -134,23 +125,23 @@ Work with validated time series data:
 
 .. code-block:: python
 
-   from pyswark.core.models.datetime import DatetimeList
+   from pyswark.ts.datetime import DatetimeList
    from pyswark.ts.tsvector import TsVector
 
    # Create a DatetimeList from strings
    dates = DatetimeList(['2024-01-01', '2024-01-02', '2024-01-03'])
-   print(dates.dt)      # array of datetime64
+   print(dates.to_numpy())      # array of datetime64
 
    # Resample to different time resolution
    monthly = dates.resample('M')  # Convert to monthly resolution (lags to next month)
-   print( monthly.dt ) # array(['2024-02', '2024-02', '2024-02'], dtype='datetime64[M]')
+   print( monthly.to_numpy() ) # array(['2024-02', '2024-02', '2024-02'], dtype='datetime64[M]')
 
    # Create a time series vector
    ts = TsVector(
       index=['2024-01-01', '2024-01-02', '2024-01-03'],
       values=[100.0, 101.5, 99.8]
    )
-   print(ts.dt)          # datetime64 array
+   print(ts.to_numpy())          # datetime64 array
    print(ts.values.vector)  # numpy array of values
 
    # DatetimeList efficiently stores as base + deltas

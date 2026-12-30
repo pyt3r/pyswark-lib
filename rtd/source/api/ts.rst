@@ -9,7 +9,7 @@ Key Features
 
 - **DatetimeList**: A validated list of datetime objects
 - **TsVector**: A time series vector with datetime index and numeric values
-- **Timezone support**: Convert between timezones
+- **Timezone support**: Convert between IANA timezones with ``zoneinfo``
 - **Efficient storage**: Store as base + deltas for compact serialization
 
 Classes
@@ -26,7 +26,7 @@ TsVector
 DatetimeList
 ^^^^^^^^^^^^
 
-.. autoclass:: pyswark.core.models.datetime.DatetimeList
+.. autoclass:: pyswark.ts.datetime.DatetimeList
    :members:
    :undoc-members:
    :show-inheritance:
@@ -34,7 +34,7 @@ DatetimeList
 Datetime
 ^^^^^^^^
 
-.. autoclass:: pyswark.core.models.datetime.Datetime
+.. autoclass:: pyswark.ts.datetime.Datetime
    :members:
    :undoc-members:
    :show-inheritance:
@@ -56,7 +56,7 @@ Creating a TsVector
    )
 
    print(len(ts))        # 3
-   print(ts.dt)          # datetime64 array
+   print(ts.to_numpy())          # datetime64 array
    print(ts.values)      # Vector object
 
 Working with DatetimeList
@@ -64,12 +64,12 @@ Working with DatetimeList
 
 .. code-block:: python
 
-   from pyswark.core.models.datetime import DatetimeList
+   from pyswark.ts.datetime import DatetimeList
 
    # Create from strings
    dates = DatetimeList(['2024-01-01', '2024-01-02', '2024-01-03'])
    print(len(dates))     # 3
-   print(dates.dt)       # array of datetime64
+   print(dates.to_numpy())       # array of datetime64
 
    # Create from datetime objects
    import datetime
@@ -86,13 +86,14 @@ Working with Datetime
 
 .. code-block:: python
 
-   from pyswark.core.models.datetime import Datetime
+   from pyswark.ts.datetime import Datetime
 
    # Create with timezone
    dt = Datetime('2024-01-15T10:30:00', dtype='s', tzname='UTC')
 
    # Convert to another timezone
-   dt_eastern = dt.toTimezone('US/Eastern')
+   dt_eastern = dt.astimezone('America/New_York')
+   print(dt_eastern.to_datetime())
 
    # Get current time
    now = Datetime.now(tzname='UTC')

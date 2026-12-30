@@ -14,10 +14,14 @@ from typing import ClassVar
 
 from pydantic import field_validator, model_validator
 
-from pyswark.core.models.uri.ext import Ext
 from pyswark.lib.pydantic import base
 
 from pyswark.gluedb import hub
+
+
+def _stem( name: str ) -> str:
+    """Return the part of a file name before its first dot."""
+    return name.partition( "." )[ 0 ]
 
 
 class Base( base.BaseModel ):
@@ -47,7 +51,7 @@ class Base( base.BaseModel ):
         self.ioHubPath  = self.path / ioFileName
 
     def getNameFromUri( self, uri ):
-        return Ext( Path( uri ).name ).name
+        return _stem( Path( uri ).name )
 
     def _ioHub_after( self, ioHub, path ):
         name      = self.ioName        
@@ -88,27 +92,26 @@ class Base( base.BaseModel ):
             )
             if need_persist:
                 source_records = list( ioHub.records )
-                target = hub.IoHub.openCatalog( ioHubPath )
-                for rec in source_records:
-                    target.put( rec, name=rec.info.name )
+                target = hub.IoHub.open( ioHubPath )
+                target.put_many( source_records )
                 if ioHub is not target:
-                    ioHub.dispose()
+                    ioHub.close()
                 ioHub = target
         elif ioHubPath.exists():
-            ioHub = hub.IoHub.openCatalog( ioHubPath )
+            ioHub = hub.IoHub.open( ioHubPath )
 
         return ioHub
 
     @staticmethod
     def _getIoExtras( ioHub, name, dirNames ):
         dirNames = [ e for e in dirNames if e != name ]
-        hubNames = ioHub.getNames()
+        hubNames = ioHub.names()
         return sorted( set( dirNames ) - set( hubNames ))
 
     def getDirNames( self ):
         hub_file = f"{self.ioName}.db" if self.ioName else None
         return [
-            Ext( e.name ).name
+            _stem( e.name )
             for e in self.path.iterdir()
             if not e.name.startswith( "." )
             and not e.name.endswith(( "-shm", "-wal" ))
@@ -136,7 +139,7 @@ class Base( base.BaseModel ):
                 cls._tree( entry, prefix=child_prefix )
 
     def validateContainerName( self, reservedNames: list[ str ]):
-        name = Ext( self.path.name ).name
+        name = _stem( self.path.name )
         if name in reservedNames:
             raise ValueError( f"{name=} is reserved" )
 

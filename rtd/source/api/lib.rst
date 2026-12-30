@@ -78,7 +78,7 @@ Filesystem (fsspec)
 The ``fsspec`` submodule provides unified filesystem access with custom
 protocol support.
 
-.. automodule:: pyswark.lib.fsspec.fsspec
+.. automodule:: pyswark.lib.fsspec
    :members: open, filesystem
    :undoc-members:
    :show-inheritance:
@@ -199,7 +199,7 @@ Using Filesystem Abstraction
 
 .. code-block:: python
 
-   from pyswark.lib.fsspec import fsspec
+   from pyswark.lib import fsspec
 
    # Get a filesystem for a protocol
    fs = fsspec.filesystem('python')

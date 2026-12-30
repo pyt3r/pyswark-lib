@@ -13,4 +13,4 @@ def test_submodules_importable():
 
 
 def test_gdrive_fsspec_implementation_importable():
-    importlib.import_module("pyswark.core.fsspec.gdrive_implementations")
+    assert importlib.import_module("pyswark.core.fsspec").GDriveFileSystem

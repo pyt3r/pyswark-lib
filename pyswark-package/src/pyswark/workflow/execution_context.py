@@ -84,8 +84,8 @@ class ExecutionContext( ABC ):
             return value.signature()
         if isinstance( value, primitive.Base ):
             return value.signature()
-        if primitive.Infer.inScope( value ):
-            return primitive.Infer( value ).signature()
+        if type( value ) in primitive.TYPES:
+            return primitive.TYPES[ type( value )]( value ).signature()
         raise TypeError(
             f"peer state for {peer!r} must be a BaseModel or primitive for cache keys; "
             f"got {type( value ).__name__}",
