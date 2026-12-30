@@ -74,7 +74,6 @@ Create and use data catalogs:
 .. code-block:: python
 
    from pyswark.core import io
-   from pyswark.core.models import collection
 
    # Connect to existing catalog
    db = io.read('pyswark://data/sma-example.pjson')
@@ -89,7 +88,7 @@ Create and use data catalogs:
    from pyswark.gluedb import db
    new_db = db.Db()
    new_db.post('file:./ohlc-jpm.csv.gz', name='JPM')
-   new_db.post(collection.Dict({'window': 60}), name='kwargs')
+   new_db.post({'window': 60}, name='kwargs')
 
    # Extract from a new catalog
    new_jpm_data = new_db.extract('JPM')
@@ -109,11 +108,10 @@ Each write is saved immediately:
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
-   from pyswark.core.models import wrap
 
    with Db.open('catalog.gluedb') as db:
        db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
-       db.post(wrap({'window': 60}), name='kwargs')
+       db.post({'window': 60}, name='kwargs')
 
    with Db.open('catalog.gluedb') as db:
        print(db.names())  # ['JPM', 'kwargs']

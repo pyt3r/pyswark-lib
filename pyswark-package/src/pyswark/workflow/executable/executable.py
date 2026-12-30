@@ -37,7 +37,7 @@ def _frame_used_cache( frame ) -> bool:
 
 
 def _state_output_artifact_path( outputs_container, name: str ) -> Path:
-    io_model = outputs_container.ioHub.acquire( name )
+    io_model = outputs_container.ioHub.get_model( name )
     return outputs_container.path / io_model.uri
 
 

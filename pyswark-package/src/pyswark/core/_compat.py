@@ -22,6 +22,18 @@ def alias(method: Callable[..., Any], old: str) -> Callable[..., Any]:
     return wrapper
 
 
+def forward(new: str, old: str) -> Callable[..., Any]:
+    """Return a deprecated method that calls ``self.<new>``, honoring overrides."""
+
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        warn(old, new)
+        return getattr(self, new)(*args, **kwargs)
+
+    wrapper.__name__ = wrapper.__qualname__ = old
+    wrapper.__doc__ = f"Deprecated alias of ``{new}``."
+    return wrapper
+
+
 def property_alias(method: Callable[..., Any], old: str) -> property:
     """Expose *method* as a deprecated property named *old*."""
     return property(alias(method, old), doc=f"Deprecated alias of ``{method.__name__}()``.")

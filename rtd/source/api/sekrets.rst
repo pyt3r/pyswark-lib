@@ -24,6 +24,12 @@ API Functions
    :undoc-members:
    :show-inheritance:
 
+Catalog
+-------
+
+.. autoclass:: pyswark.sekrets.db.Db
+   :show-inheritance:
+
 Usage Examples
 --------------
 

@@ -59,7 +59,7 @@ description: Mr. Potato Head - Detachable parts, detachable heart
 def test_acquire_and_extract_return_stored_sekrets(toy_settings):
     db, _ = toy_settings
 
-    woody = db.acquire("woody")
+    woody = db.get_model("woody")
     buzz = db.extract("buzz")
 
     assert woody.sekret == "theres_a_snake_in_my_boot"

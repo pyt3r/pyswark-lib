@@ -18,11 +18,11 @@ def main():
     print( record.body )
 
     # acquire the model
-    contents = record.to_model()
+    contents = db.get_model( 'JPM' )
     print( type( contents ))
 
     # extract the data
-    JPM = contents.extract()
+    JPM = contents.read()
     print( JPM.head( 2 ))
 
     # extract the data via string
@@ -45,13 +45,12 @@ def main():
 
     # == create a new db ==
     from pyswark.gluedb import db
-    from pyswark.core.models import wrap
 
     db = db.Db()
     db.post( 'pyswark:/data/ohlc-jpm.csv.gz', name=Enum.JPM )
     db.post( 'pyswark:/data/ohlc-bac.csv.gz', name='BAC' )
-    db.post( wrap( 60 ), name='window' )
-    db.post( wrap({ "window": 60 }), name='kwargs' )
+    db.post( 60, name='window' )
+    db.post( { "window": 60 }, name='kwargs' )
     db.delete( 'window' )
 
     from pyswark.core.io import write

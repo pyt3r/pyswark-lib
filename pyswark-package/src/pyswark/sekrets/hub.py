@@ -56,8 +56,8 @@ class Hub( hub.Hub ):
         return super().extract( name )
 
     @_resolve_db_name( param="name", arg_index=1 )
-    def load( self, data, name ):
-        return super().load( data, name )
+    def write( self, data, name, *, overwrite=False ):
+        return super().write( data, name, overwrite=overwrite )
 
     @_resolve_db_name( param="dbName", arg_index=1 )
     def postToDb( self, obj, dbName, name=None, overwrite=True ):

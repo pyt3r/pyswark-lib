@@ -1,140 +1,109 @@
-from pathlib import Path
-from typing import ClassVar
+"""GlueDb catalogs: named records that hold a value or link to data."""
 
-from pyswark.core import extractor
-from pyswark.core import io
-from pyswark.core.models import db
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from typing import Any
+
+from pyswark.core import _compat, extractor, io
+from pyswark.core.models import can_wrap, db, wrap
+from pyswark.core.models.db import ModelNotAllowedError, Name, RecordNotFoundError
+from pyswark.core.models.uri import Uri
+from pyswark.gluedb.models.iomodel import IoModel
 from pyswark.lib.pydantic import base
 
-from pyswark.gluedb.models import iomodel
-
-RecordNotFoundError = db.RecordNotFoundError
+__all__ = ["Base", "Db", "ModelNotAllowedError", "RecordNotFoundError"]
 
 
-class Base( db.Db ):
+def _is_uri(text: str) -> bool:
+    return "\n" not in text.strip() and io.can_read(text)
 
-    def _require( self, name ):
-        record = self.get( name )
+
+class Base(db.Db):
+    """Base class for catalogs whose records produce a value.
+
+    Subclass it and set only what you need:
+
+    - ``allowed_models``: the model class or classes to accept.
+    - ``default_model``: the class built from a dict or from JSON or YAML text.
+    - ``to_model(obj)``: convert input into a model.
+    - ``default_name(obj)``: supply a name when the caller gives none.
+    - ``resolve_name(name)``: normalize names on every lookup and write.
+    - ``extract_value(model)``: produce the value :meth:`extract` returns.
+
+    The catalog always checks ``allowed_models`` and builds the record itself.
+    """
+
+    def extract_value(self, model: base.BaseModel) -> Any:
+        """Return the value *model* holds. Models without one come back as is."""
+        return model.extract() if extractor.is_extractor(model) else model
+
+    def get_model(self, name: Name) -> base.BaseModel:
+        """Return the model stored under *name*.
+
+        Raises :class:`RecordNotFoundError` when there is no such record.
+        """
+        record = self.get(name)
         if record is None:
-            raise RecordNotFoundError( f"no record named {db._name( name )!r}" )
-        return record
+            raise RecordNotFoundError(f"no record named {db._name(name)!r}")
+        return record.to_model()
 
-    def acquire( self, name ):
-        return self._require( name ).to_model()
+    def extract(self, name: Name) -> Any:
+        """Return the value of the record called *name*."""
+        return self.extract_value(self.get_model(name))
 
-    def extract( self, name ):
-        return self.acquire( name ).extract()
+    acquire = _compat.forward("get_model", "acquire")
 
 
-class Db( Base ):
+class Db(Base):
+    """A catalog of named values and links to outside data.
+
+    Plain values such as ``60`` or ``{"window": 60}`` are stored inline. A
+    ``Path``, a URI string, or a dict with a ``uri`` key becomes an
+    :class:`~pyswark.gluedb.models.iomodel.IoModel`.
+
+    >>> catalog = Db()
+    >>> _ = catalog.post("pyswark://data/df.csv", name="prices")
+    >>> _ = catalog.post({"window": 60}, name="config")
+    >>> catalog.extract("config")
+    {'window': 60}
     """
-    GlueDb - A database of named records pointing to data sources.
-    
-    A GlueDb is a collection of named records, where each record can point to
-    a data source via URI or contain inline data. Records can be extracted,
-    loaded, and managed through a simple API.
-    
-    Key Features
-    -----------
-    - Store records by name with URI or inline data
-    - Extract data from records automatically
-    - Merge multiple databases together
-    - Serialize to/from .db files
-    
-    Example
-    -------
-    >>> from pyswark.gluedb import db
-    >>> 
-    >>> # Create a new database
-    >>> db = db.Db()
-    >>> 
-    >>> # Post records
-    >>> db.post('file:./prices.csv', name='prices')
-    >>> db.post({'uri': 'file:./config.json'}, name='config')
-    >>> 
-    >>> # Extract data
-    >>> prices = db.extract('prices')
-    >>> 
-    >>> # List all names
-    >>> print(db.names())  # [ 'prices', 'config' ]
-    """
-    IOMODEL: ClassVar = iomodel.IoModel
-    allowed_models = ( IOMODEL, base.BaseModel )
 
-    def _to_record( self, obj, name ):
-        if isinstance( obj, base.BaseModel ):
-            return super()._to_record( obj, name )
+    def to_model(self, obj: Any) -> base.BaseModel:
+        if isinstance(obj, base.BaseModel):
+            return obj
+        if isinstance(obj, (os.PathLike, Uri)):
+            return IoModel(uri=obj)
+        if isinstance(obj, str) and _is_uri(obj):
+            return IoModel(uri=obj)
+        if isinstance(obj, Mapping) and "uri" in obj:
+            return self._build(IoModel, obj)
+        if self.default_model is not None:
+            return super().to_model(obj)
+        if can_wrap(obj):
+            return wrap(obj)
+        raise db._cannot_store(obj)
 
-        parsed = str( obj ) if isinstance( obj, Path ) else obj
-        if isinstance( parsed, str ):
-            if io.can_read( parsed ):
-                parsed = { 'uri': parsed }
-            else:
-                try:
-                    parsed = io.parse( parsed )
-                except ValueError:
-                    pass
+    def default_name(self, obj: Any) -> str | None:
+        if isinstance(obj, Mapping) and "uri" in obj:
+            return obj.get("name")
+        return super().default_name(obj)
 
-        if isinstance( parsed, dict ):
-            name = parsed.get( 'name', name )
-            obj  = self.IOMODEL( **{ k: v for k, v in parsed.items() if k != 'name' })
-        elif isinstance( parsed, ( list, tuple )):
-            obj = self.IOMODEL.fromArgs( *parsed )
-        return super()._to_record( obj, name )
+    def extract_value(self, model: base.BaseModel) -> Any:
+        if isinstance(model, IoModel):
+            model = model.read()
+        return super().extract_value(model)
 
-    def extract( self, name ):
+    def write(self, data: Any, name: Name, *, overwrite: bool = False) -> None:
+        """Write *data* to the location linked by record *name*.
+
+        An existing file needs ``overwrite=True``. Raises ``TypeError`` when
+        the record holds an inline value.
         """
-        Extract data from a record by name.
-        
-        This method retrieves the record and extracts its data. If the record
-        points to a URI, the data will be loaded from that URI. If the record
-        contains inline data, it will be returned directly.
-        
-        Parameters
-        ----------
-        name : str
-            The name of the record to extract.
-        
-        Returns
-        -------
-        Any
-            The extracted data (type depends on the record's data source).
-        
-        Example
-        -------
-        >>> db.post('file:./prices.csv', name='prices')
-        >>> prices_df = db.extract('prices')
-        """
-        record = self._require( name )
-        model  = self._handle( record, self.IOMODEL.extract )
+        model = self.get_model(name)
+        if not isinstance(model, IoModel):
+            raise TypeError(f"record {db._name(name)!r} holds inline data; use put() to change it")
+        model.write(data, overwrite=overwrite or None)
 
-        if extractor.is_extractor( model ):
-            return model.extract()
-
-        return model
-
-    def load( self, data, name ):
-        """Write *data* to the data source of record *name*.
-
-        Raises ``TypeError`` when the record holds inline data.
-        """
-        model = self.acquire( name )
-        if not isinstance( model, self.IOMODEL ):
-            raise TypeError( f"record {db._name( name )!r} holds inline data; use put() to change it" )
-        return model.load( data )
-
-    def acquireExtract( self, name ):
-        record = self._require( name )
-        return self._handle( record, self.IOMODEL.acquireExtract )
-
-    def acquireLoad( self, name ):
-        record = self._require( name )
-        return self._handle( record, self.IOMODEL.acquireLoad )
-
-    def _handle( self, record, method, *args, **kwargs ):
-        model = record.to_model()
-        
-        if isinstance( model, self.IOMODEL ):
-            return method( model, *args, **kwargs )
-
-        return model
+    load = _compat.forward("write", "load")

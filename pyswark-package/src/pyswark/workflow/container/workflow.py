@@ -56,15 +56,15 @@ class WorkflowContainer( BaseContainer ):
             raise ValueError( f"workflow not found in container: {self.path}" )
 
         ioHub      = self.ioHub
-        statePath  = self.path / ioHub.acquire( "state" ).uri
-        framesPath = self.path / ioHub.acquire( "frames" ).uri
+        statePath  = self.path / ioHub.get_model( "state" ).uri
+        framesPath = self.path / ioHub.get_model( "frames" ).uri
 
-        workflowIo  = ioHub.acquire( "workflow" )
+        workflowIo  = ioHub.get_model( "workflow" )
         workflowUri = str( workflowIo.uri )
         if not Path( workflowUri ).is_absolute():
             workflowUri = str( self.path / workflowUri )
             workflowIo  = workflowIo.model_copy( update={ "uri": workflowUri })
-        self.workflow = workflowIo.extract()
+        self.workflow = workflowIo.read()
         self.stateContainer  = self._buildStateContainer( statePath, self.workflow )
         self.framesContainer = self._buildFramesContainer( framesPath, self.workflow )
 

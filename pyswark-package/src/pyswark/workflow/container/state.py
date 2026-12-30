@@ -40,8 +40,8 @@ class StateContainer( BaseContainer ):
         self.validateContainerName([ 'inputs', 'outputs'])
 
         ioHub       = self.ioHub
-        inputsPath  = self.path / ioHub.acquire( "inputs" ).uri
-        outputsPath = self.path / ioHub.acquire( "outputs" ).uri
+        inputsPath  = self.path / ioHub.get_model( "inputs" ).uri
+        outputsPath = self.path / ioHub.get_model( "outputs" ).uri
 
         inputs  = SimpleContainer( path=inputsPath )
         outputs = SimpleContainer( path=outputsPath )

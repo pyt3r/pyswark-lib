@@ -40,9 +40,7 @@ class FramesContainer( SimpleContainer ):
         if name not in self.getNames():
             raise ValueError( f"{name=} write handler not specified in container={self.path}" )
 
-        ioModel = self.ioHub.acquire( name )
-        ioModel.uriWrite = self.path / ioModel.uri
-        ioModel.load( obj, overwrite=True )
+        self._slot( name ).write( obj, overwrite=True )
         
     def postFrame( self, frame ):
         self.post( frame, name=frame.i )
@@ -62,7 +60,7 @@ class FramesContainer( SimpleContainer ):
         return self._frameArtifactPath( name ).exists()
 
     def _frameArtifactPath( self, name ):
-        ioModel = self.ioHub.acquire( name )
+        ioModel = self.ioHub.get_model( name )
         return self.path / ioModel.uri
 
     def getSucceededNames( self ):

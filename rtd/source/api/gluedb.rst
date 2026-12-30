@@ -16,19 +16,79 @@ GlueDb Class
 ------------
 
 .. autoclass:: pyswark.gluedb.db.Db
-   :members: extract, load, acquire
-   :undoc-members:
+   :members: extract, get_model, write
+   :inherited-members: Db
    :show-inheritance:
 
 Looking up an unknown name raises ``RecordNotFoundError``, a ``KeyError``.
-``load`` writes to a record's data source and raises ``TypeError`` for an
-inline record. A ``name`` key in an ``IoModel`` dict names the record.
+``write`` sends data to a record's linked location and raises ``TypeError``
+for an inline record. Wrap a value with ``pyswark.core.models.wrap`` to store
+text that looks like a path, such as ``"notes.txt"``, inline. The old names
+``acquire`` and ``load`` still work with a deprecation warning.
+
+IoModel
+-------
+
+.. autoclass:: pyswark.gluedb.models.iomodel.IoModel
+   :members: read, write, exists, delete
+
+Links saved with the old ``datahandler``, ``kw``, and ``*Write`` fields still
+load.
+
+Subclassing
+-----------
+
+.. autoclass:: pyswark.gluedb.db.Base
+   :members: extract_value, get_model, extract
+
+``pyswark.sekrets.db.Db`` is a complete subclass. It accepts only secrets and
+builds a generic one from plain input:
+
+.. code-block:: python
+
+   from pyswark.gluedb import db
+   from pyswark.sekrets.models import base, generic
+
+
+   class Db(db.Base):
+       allowed_models = base.Sekret
+       default_model = generic.Sekret
+
+Override a hook only when these settings are not enough:
+
+.. code-block:: python
+
+   from pyswark.gluedb.db import Base
+   from pyswark.lib.pydantic import base
+
+
+   class Ticker(base.BaseModel):
+       symbol: str
+
+
+   class Tickers(Base):
+       allowed_models = Ticker
+
+       def to_model(self, obj):
+           return obj if isinstance(obj, Ticker) else Ticker(symbol=obj)
+
+       def default_name(self, obj):
+           return obj.symbol if isinstance(obj, Ticker) else obj
+
+       def resolve_name(self, name):
+           return name.upper()
+
+       def extract_value(self, model):
+           return model.symbol
+
+A model outside ``allowed_models`` raises ``ModelNotAllowedError``. An
+explicit ``name=`` wins over ``default_name``.
 
 GlueHub Class
 -------------
 
 .. autoclass:: pyswark.gluedb.hub.Hub
-   :members: extract, load, getFromDb, postToDb, putToDb, deleteFromDb, extractFromDb, acquireFromDb, mergeToDb, toDb
+   :members: extract_value, write, getFromDb, postToDb, putToDb, deleteFromDb, extractFromDb, acquireFromDb, mergeToDb, toDb
    :undoc-members:
    :show-inheritance:
 
@@ -58,7 +118,6 @@ Creating a New GlueDb
 .. code-block:: python
 
    from pyswark.gluedb import db
-   from pyswark.core.models import collection
    from pyswark.core import io
 
    # Create a new empty database
@@ -69,10 +128,7 @@ Creating a New GlueDb
    db.post('file:./ohlc-bac.csv.gz', name='BAC')
 
    # Post inline data (dict, list, etc.). Signature: db.post(obj, name=...)
-   db.post(collection.Dict({
-       'window': 60,
-       'method': 'rolling',
-   }), name='config')
+   db.post({'window': 60, 'method': 'rolling'}, name='config')
 
    print(db.names())  # ['JPM', 'BAC', 'config']
 
@@ -88,11 +144,10 @@ Each write is saved immediately:
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
-   from pyswark.core.models import wrap
 
    with Db.open('catalog.gluedb') as db:
        db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
-       db.post(wrap({'window': 60}), name='kwargs')
+       db.post({'window': 60}, name='kwargs')
 
    with Db.open('catalog.gluedb') as db:
        print(db.names())  # ['JPM', 'kwargs']
@@ -103,7 +158,7 @@ Group several writes so they succeed or fail together:
 
    with Db.open('catalog.gluedb') as db:
        with db.transaction():
-           db.put(wrap({'window': 30}), name='kwargs')
+           db.put({'window': 30}, name='kwargs')
            db.delete('JPM')
 
 Merging Databases

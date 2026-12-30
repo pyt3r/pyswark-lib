@@ -68,7 +68,10 @@ class Simple( Base ):
         record  = self.ioHub.get( name )
         ioModel = record.to_model() if record else None
         if ioModel:
-            ioKwargs = { **ioModel.model_dump( mode="json", exclude_none=True ), **ioKwargs }
+            saved = ioModel.model_dump( mode="json", exclude_none=True )
+            if "datahandler" in ioKwargs:
+                saved.pop( "format", None )
+            ioKwargs = { **saved, **ioKwargs }
 
         ioKwargs[ "uri" ] = uri
         self.ioHub.put( ioKwargs, name=name )
@@ -79,5 +82,4 @@ class Simple( Base ):
             raise ValueError( f"{name=} not found in container={self.path}" )
 
         ioModel = record.to_model()
-        ioModel.uriWrite = self.path / ioModel.uri
-        ioModel.load( obj )
+        ioModel.model_copy( update={ "uri": str( self.path / ioModel.uri ), "target": None }).write( obj )

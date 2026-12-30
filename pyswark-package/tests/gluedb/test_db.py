@@ -1,11 +1,12 @@
 import pandas
 import pytest
 from pyswark.core import io
+from pyswark.core.io import CannotOverwrite
 from pyswark.core.models import collection, primitive, wrap
 from pyswark.core.models.db import DuplicateRecordError
-from pyswark.gluedb.db import Base, Db, RecordNotFoundError
+from pyswark.gluedb.db import Base, Db, ModelNotAllowedError, RecordNotFoundError
 from pyswark.gluedb.models.iomodel import IoModel
-from pyswark.lib.pydantic import ser_des
+from pyswark.lib.pydantic import base, ser_des
 
 from gluedb.helpers import build_db_1, build_db_2
 
@@ -64,11 +65,11 @@ def test_post_reads_a_json_file_path_as_a_dictionary(tmp_path):
     assert db.extract("json_data") == {"x": 1, "y": 2}
 
 
-def test_post_reads_a_json_iomodel_string(stocks_csv):
+def test_post_reads_an_iomodel_dict(stocks_csv):
     path, frame = stocks_csv
     db = Db()
 
-    db.post(f'{{"uri": "{path}"}}', name="stocks")
+    db.post({"uri": str(path)}, name="stocks")
 
     pandas.testing.assert_frame_equal(db.extract("stocks"), frame)
 
@@ -185,40 +186,44 @@ def test_extract_returns_an_inferred_value():
     assert db.extract("valid") == "1"
 
 
-def test_post_rejects_a_plain_integer():
+@pytest.mark.parametrize(
+    "value",
+    [60, None, "hello", "{", {"window": 60}, {"name": "x"}, ["a.csv", "b.csv"], (1, 2)],
+)
+def test_plain_values_are_stored_inline(value):
     db = Db()
 
-    with pytest.raises(TypeError, match="cannot store"):
-        db.post(name="invalid", obj=1)
+    db.post(value, name="value")
+
+    assert db.extract("value") == value
 
 
-def test_load_writes_extracted_dataframe_back_to_csv(tmp_path):
+def test_write_saves_dataframe_back_to_csv(tmp_path):
     uri = str(tmp_path / "mydata.csv")
     original = pandas.DataFrame({"a": [1, 2, 3]})
     original.to_csv(uri)
     db = Db()
-    db.post(name="mydata", obj=IoModel.fromArgs(uri, "", {}, "", "", {"overwrite": True}))
-
+    db.post(IoModel(uri=uri), name="mydata")
     loaded = db.extract("mydata")
-    pandas.testing.assert_frame_equal(loaded, original)
-
     loaded["x"] = [4, 5, 6]
-    db.load(loaded, "mydata")
 
-    expected = pandas.DataFrame({"a": [1, 2, 3], "x": [4, 5, 6]})
-    pandas.testing.assert_frame_equal(db.extract("mydata"), expected)
+    with pytest.raises(CannotOverwrite):
+        db.write(loaded, "mydata")
+    db.write(loaded, "mydata", overwrite=True)
+
+    pandas.testing.assert_frame_equal(db.extract("mydata"), loaded)
 
 
 def test_post_iomodel_extracts_csv_contents(stocks_csv):
     path, frame = stocks_csv
     db = Db()
 
-    record = db.post(IoModel.fromArgs(str(path)), name="stocks")
+    record = db.post(IoModel(uri=path), name="stocks")
 
     assert record.info.name == "stocks"
     iomodel = db.get("stocks").body.extract()
     assert isinstance(iomodel, IoModel)
-    pandas.testing.assert_frame_equal(iomodel.extract(), frame)
+    pandas.testing.assert_frame_equal(iomodel.read(), frame)
 
 
 def test_post_path_extracts_csv_contents(tmp_path):
@@ -239,22 +244,6 @@ def test_post_uri_extracts_csv_contents(stocks_csv):
     db.post(path.as_uri(), name="stocks")
 
     pandas.testing.assert_frame_equal(db.extract("stocks"), frame)
-
-
-def test_post_iomodel_from_args_list_extracts_csv_contents(stocks_csv):
-    path, frame = stocks_csv
-    db = Db()
-
-    db.post([str(path)], name="stocks")
-
-    pandas.testing.assert_frame_equal(db.extract("stocks"), frame)
-
-
-def test_post_unreadable_string_is_rejected():
-    db = Db()
-
-    with pytest.raises(TypeError, match="cannot store"):
-        db.post("{", name="missing")
 
 
 @pytest.mark.parametrize(
@@ -287,35 +276,6 @@ def test_post_rejects_a_disallowed_type():
         db.post(Other(), name="test")
 
 
-def test_iomodel_load_persists_extracted_changes(tmp_path):
-    csv_path = tmp_path / "sales.csv"
-    pandas.DataFrame({"product": ["A", "B"], "sales": [100, 200]}).to_csv(csv_path, index=True)
-    db = Db()
-    db.post(IoModel.fromArgs(str(csv_path), kwWrite={"overwrite": True}), name="sales")
-    iomodel = db.get("sales").body.extract()
-    frame = iomodel.extract()
-    frame["sales"] = frame["sales"] * 1.1
-
-    iomodel.load(frame)
-
-    expected = pandas.DataFrame({"product": ["A", "B"], "sales": [110.0, 220.0]})
-    pandas.testing.assert_frame_equal(db.get("sales").body.extract().extract(), expected)
-
-
-def test_acquire_load_persists_extracted_changes(tmp_path):
-    csv_path = tmp_path / "sales.csv"
-    pandas.DataFrame({"product": ["A", "B"], "sales": [110.0, 220.0]}).to_csv(csv_path, index=True)
-    db = Db()
-    db.post(IoModel.fromArgs(str(csv_path), kwWrite={"overwrite": True}), name="sales")
-    frame = db.acquireExtract("sales").read()
-    frame["sales"] = frame["sales"] * 1.05
-
-    db.acquireLoad("sales").write(frame, overwrite=True)
-
-    expected = pandas.DataFrame({"product": ["A", "B"], "sales": [115.5, 231.0]})
-    pandas.testing.assert_frame_equal(db.acquireExtract("sales").read(), expected)
-
-
 def test_delete_allows_reposting_the_same_name():
     db = Db()
     db.post(primitive.String("original"), name="value")
@@ -334,19 +294,19 @@ def test_delete_allows_reposting_the_same_name():
     "call",
     [
         lambda db: db.extract("missing"),
-        lambda db: db.acquire("missing"),
-        lambda db: db.load(1, "missing"),
+        lambda db: db.get_model("missing"),
+        lambda db: db.write(1, "missing"),
     ],
-    ids=["extract", "acquire", "load"],
+    ids=["extract", "get-model", "write"],
 )
 def test_unknown_name_raises_record_not_found(call):
     with pytest.raises(RecordNotFoundError, match="missing"):
         call(Db())
 
 
-def test_load_rejects_an_inline_record():
+def test_write_rejects_an_inline_record():
     with pytest.raises(TypeError, match="inline"):
-        build_db_1().load({"a": 2}, "a")
+        build_db_1().write({"a": 2}, "a")
 
 
 def test_post_takes_the_name_from_an_iomodel_dict():
@@ -354,4 +314,88 @@ def test_post_takes_the_name_from_an_iomodel_dict():
 
     db.post({"name": "prices", "uri": "prices.csv"})
 
-    assert db.acquire("prices").uri == "prices.csv"
+    assert db.get_model("prices").uri == "prices.csv"
+
+
+def test_explicit_name_wins_over_a_derived_one():
+    db = Db()
+
+    db.post({"name": "derived", "uri": "prices.csv"}, name="given")
+
+    assert db.names() == ["given"]
+
+
+def test_deprecated_names_still_work(tmp_path):
+    db = Db()
+    db.post(tmp_path / "out.json", name="out")
+
+    with pytest.warns(DeprecationWarning, match="write"):
+        db.load({"a": 1}, "out")
+    with pytest.warns(DeprecationWarning, match="get_model"):
+        assert isinstance(db.acquire("out"), IoModel)
+    assert db.extract("out") == {"a": 1}
+
+
+class Ticker(base.BaseModel):
+    symbol: str
+
+
+class Tickers(Base):
+    allowed_models = Ticker
+    default_model = Ticker
+
+    def default_name(self, obj):
+        return obj["symbol"]
+
+    def resolve_name(self, name):
+        return name.upper()
+
+    def extract_value(self, model):
+        return model.symbol
+
+
+class FromText(Tickers):
+    def to_model(self, obj):
+        return Ticker(symbol=obj)
+
+    def default_name(self, obj):
+        return obj
+
+
+def test_subclass_hooks_shape_writes_and_reads():
+    tickers = Tickers()
+
+    tickers.post("symbol: aapl")
+
+    assert tickers.names() == ["AAPL"]
+    assert "aapl" in tickers
+    assert tickers.extract("aapl") == "aapl"
+    assert tickers.query(where={"name": "aapl"}).total == 1
+    assert tickers.delete("aapl")
+
+
+def test_custom_conversion_is_still_checked():
+    class Loose(Tickers):
+        def to_model(self, obj):
+            return wrap(1)
+
+    custom = FromText()
+    custom.post("msft")
+
+    assert custom.extract("msft") == "msft"
+    with pytest.raises(ModelNotAllowedError):
+        Loose().post("x", name="x")
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"allowed_models": int},
+        {"allowed_models": "Ticker"},
+        {"default_model": dict},
+        {"allowed_models": Ticker, "default_model": IoModel},
+    ],
+)
+def test_invalid_settings_fail_when_the_class_is_defined(settings):
+    with pytest.raises(TypeError, match="Bad"):
+        type("Bad", (Base,), {"__module__": __name__, **settings})

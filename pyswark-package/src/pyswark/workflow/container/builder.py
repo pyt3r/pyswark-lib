@@ -20,7 +20,7 @@ def _io_suffix( suffix: str ) -> str:
 def _post_kwargs_from_iodef( iodef: IODef | None ) -> dict[ str, Any ]:
     if not iodef or not iodef.datahandler:
         return {}
-    return { "datahandler": iodef.datahandler }
+    return { "format": iodef.datahandler }
 
 
 class State( Simple ):
@@ -37,8 +37,8 @@ class State( Simple ):
             ( "outputs", "outputs.gluedbc" ),
     ])
 
-        self.inputs  = Simple( path=self.path / self.ioHub.acquire( "inputs" ).uri )
-        self.outputs = Simple( path=self.path / self.ioHub.acquire( "outputs" ).uri )
+        self.inputs  = Simple( path=self.path / self.ioHub.get_model( "inputs" ).uri )
+        self.outputs = Simple( path=self.path / self.ioHub.get_model( "outputs" ).uri )
 
         commonNames = set( self.inputs.getNames( )) & set( self.outputs.getNames( ))
         if commonNames:
@@ -230,7 +230,7 @@ class Workflow( Simple ):
             ( "frames", "frames.gluedbc" ),
     ])
 
-        self.state = State( path=self.path / self.ioHub.acquire( "state" ).uri )
+        self.state = State( path=self.path / self.ioHub.get_model( "state" ).uri )
 
     def asContainer( self ):
         return WorkflowContainer( path=self.path, ioHub=self.ioHub )

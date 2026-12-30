@@ -67,10 +67,10 @@ def test_post_dict_missing_sekret_field_is_rejected():
     assert db.names() == []
 
 
-def test_yaml_mapping_name_overrides_explicit_name():
+def test_explicit_name_overrides_yaml_mapping_name():
     db = api.Db()
 
-    db.post("name: yamlsek\nsekret: y\n", name="ignored")
+    db.post("name: yamlsek\nsekret: y\n", name="given")
 
-    assert db.names() == ["yamlsek"]
-    assert db.extract("yamlsek")["sekret"] == "y"
+    assert db.names() == ["given"]
+    assert db.extract("given")["sekret"] == "y"

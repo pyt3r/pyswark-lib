@@ -58,8 +58,8 @@ def test_post_unknown_name_raises(simple_builder):
 def test_post_io_second_put_keeps_the_same_slot(tmp_path):
     slot = Simple(path=tmp_path / "rerun.gluedbc")
 
-    slot.postIo("uri.txt", datahandler="txt")
-    slot.postIo("uri.txt", datahandler="txt")
+    slot.postIo("uri.txt", format="txt")
+    slot.postIo("uri.txt", format="txt")
 
     assert slot.getNames() == ["uri"]
 

@@ -131,7 +131,7 @@ def test_extract_from_db_matches_the_underlying_record():
 def test_acquire_from_db_matches_the_underlying_record():
     hub = build_hub()
 
-    assert type(hub.acquireFromDb("db_1", "a")) is type(hub.extract("db_1").acquire("a"))
+    assert type(hub.acquireFromDb("db_1", "a")) is type(hub.extract("db_1").get_model("a"))
 
 
 def test_put_to_db_persists_to_the_uri(uri_backed_hub):
@@ -216,12 +216,12 @@ def test_merge_to_db_persists_to_the_uri(tmp_path):
     assert sorted(io.read(db_uri).names()) == ["a", "b", "c", "d"]
 
 
-def test_load_writes_a_database_to_the_hub_uri(tmp_path):
+def test_write_writes_a_database_to_the_hub_uri(tmp_path):
     path = tmp_path / "loaded.pjson"
     hub = hub_module.Hub()
     hub.post(path.as_uri(), name="db_1")
 
-    hub.load(build_db_1(), name="db_1")
+    hub.write(build_db_1(), name="db_1")
 
     assert io.read(path.as_uri()).names() == ["a", "b"]
 
@@ -247,11 +247,11 @@ def test_get_from_db_rejects_a_non_database_entry(tmp_path):
         hub.getFromDb("rows", "a")
 
 
-def test_load_rejects_a_non_db():
+def test_write_rejects_a_non_db():
     hub = hub_module.Hub()
 
     with pytest.raises(TypeError, match="Expected type"):
-        hub.load("not-a-db", name="bad")
+        hub.write("not-a-db", name="bad")
 
 
 def test_merge_to_db_rejects_a_non_db():

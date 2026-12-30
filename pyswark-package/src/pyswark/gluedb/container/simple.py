@@ -29,14 +29,14 @@ class SimpleContainer( BaseContainer ):
         return self.ioHub.names()
         
     def extract( self, name ):
-        ioModel = self.ioHub.acquire( name )
-        ioModel.uri = self.path / ioModel.uri
-        return ioModel.extract()
+        return self._slot( name ).read()
 
     def post( self, obj, name ):
         if name not in self.getNames():
             raise ValueError( f'{name=} write handler not specified in container={self.path}' )
 
-        ioModel = self.ioHub.acquire( name )
-        ioModel.uriWrite = self.path / ioModel.uri
-        ioModel.load( obj )
+        self._slot( name ).write( obj )
+
+    def _slot( self, name ):
+        ioModel = self.ioHub.get_model( name )
+        return ioModel.model_copy( update={ "uri": str( self.path / ioModel.uri ), "target": None })

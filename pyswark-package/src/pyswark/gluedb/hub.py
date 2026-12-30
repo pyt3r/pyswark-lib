@@ -54,7 +54,7 @@ class Hub( db.Db ):
     """
     allowed_models = ( iomodel.IoModel, db.Base )
     
-    def extract( self, name ):
+    def extract_value( self, model ):
         """
         Extract a database from the hub by name.
         
@@ -62,14 +62,14 @@ class Hub( db.Db ):
         points to a URI, the data will be loaded from that URI. If the record
         contains inline data, it will be returned directly.
         """
-        gluedb = super().extract( name )
+        gluedb = super().extract_value( model )
 
         if not isinstance( gluedb, db.Base ):
             raise TypeError( f"Expected type={ db.Base }, got type={ type(gluedb) }" )
         
         return gluedb
 
-    def load( self, data, name ):
+    def write( self, data, name, *, overwrite=False ):
         """
         Load a database into the hub by name.
         
@@ -78,7 +78,7 @@ class Hub( db.Db ):
         if not isinstance( data, db.Base ):
             raise TypeError( f"Expected type={ db.Base }, got type={ type(data) }" )
 
-        return super().load( data, name )
+        return super().write( data, name, overwrite=overwrite )
 
     def getFromDb( self, dbName, name ):
         """
@@ -91,7 +91,7 @@ class Hub( db.Db ):
         """
         Post an entry to the underlying GlueDb and overwrite it to the URI it points to.
 
-        Uses .acquire() and .extract() to get the Db for the given dbName, posts
+        Uses .get_model() and .extract() to get the Db for the given dbName, posts
         the object to that Db, then persists the modified Db back to its URI
         (e.g. the file the gluedb object points to).
 
@@ -199,27 +199,27 @@ class Hub( db.Db ):
         Acquire the low-level handler for a record in the underlying GlueDb.
         """
         _, target_db = self._get_db_and_contents( dbName )
-        return target_db.acquire( name )
+        return target_db.get_model( name )
 
     def _persist_db( self, contents, target_db, dbName, overwrite=True ):
         """Write a mutated GlueDb back into the hub or its URI."""
         if isinstance( contents, db.Base ):
             self.put( target_db, name=dbName )
             return
-        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
-            contents.load( target_db, overwrite=overwrite )
+        if target_db.catalogPath is None:
+            contents.write( target_db, overwrite=overwrite )
 
     def _get_db_and_contents( self, dbName ):
         """
         Internal helper to resolve a hub entry to its underlying GlueDb
         instance and the original contents object (IoModel or Db).
         """
-        contents = self.acquire( dbName )
+        contents = self.get_model( dbName )
 
         if isinstance( contents, db.Base ):
             target_db = contents
         else:
-            target_db = contents.extract()
+            target_db = contents.read()
 
         if not isinstance( target_db, db.Base ):
             raise TypeError( f"Expected Db from hub entry {dbName!r}, got {type(target_db)}" )

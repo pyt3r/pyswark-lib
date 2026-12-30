@@ -35,12 +35,12 @@ def upgradeWorkflowContainer( path: str | Path, new_workflow: Workflow ) -> Path
     workflow_uri = f"workflow.{DEFAULT_STATE_SLOT_EXTENSION}"
     io.write( new_workflow, root / workflow_uri, overwrite=True )
 
-    frames_path = root / builder.ioHub.acquire( "frames" ).uri
+    frames_path = root / builder.ioHub.get_model( "frames" ).uri
     frames      = Frames( path=frames_path )
     frames.validate()
     frames.ensureFrameSlots( new_workflow )
 
-    state_path = root / builder.ioHub.acquire( "state" ).uri
+    state_path = root / builder.ioHub.get_model( "state" ).uri
     state      = State( path=state_path )
     state.validate()
     state.ensureOutputSlots( new_workflow.getStateSchema())

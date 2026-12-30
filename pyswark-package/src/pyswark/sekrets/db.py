@@ -1,30 +1,20 @@
-from typing import ClassVar
-
-from pyswark.core import io
-from pyswark.lib.pydantic import base as pydantic_base
+"""A catalog that stores only secrets."""
 
 from pyswark.gluedb import db
 from pyswark.sekrets.models import base, generic
 
 
-class Db( db.Base ):
-    FALLBACK : ClassVar[ type[ base.Sekret ] ] = generic.Sekret
-    allowed_models = ( base.Sekret, )
+class Db(db.Base):
+    """A catalog of :class:`~pyswark.sekrets.models.base.Sekret` models.
 
-    def _to_record( self, obj, name ):
-        if isinstance( obj, pydantic_base.BaseModel ):
-            return super()._to_record( obj, name )
+    A dict, or JSON or YAML text, becomes a generic secret. Its ``name`` key
+    names the record unless ``name=`` is given.
 
-        parsed = obj
-        if isinstance( parsed, str ):
-            try:
-                parsed = io.parse( parsed )
-            except ValueError:
-                pass
-            if isinstance( parsed, list ) and len( parsed ) == 1:
-                parsed = parsed[ 0 ]
+    >>> secrets = Db()
+    >>> _ = secrets.post("name: demo\\nsekret: example")
+    >>> secrets.extract("demo")["sekret"]
+    'example'
+    """
 
-        if isinstance( parsed, dict ):
-            name = parsed.get( 'name', name )
-            obj = self.FALLBACK( **{ k: v for k, v in parsed.items() if k != 'name' })
-        return super()._to_record( obj, name )
+    allowed_models = base.Sekret
+    default_model = generic.Sekret

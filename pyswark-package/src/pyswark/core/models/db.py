@@ -54,6 +54,10 @@ class RecordNotFoundError(CatalogError, KeyError):
         return str(self.args[0]) if self.args else ""
 
 
+class ModelNotAllowedError(CatalogError, ValueError):
+    """This catalog does not accept models of this class."""
+
+
 class InvalidCatalogError(CatalogError, ValueError):
     """The file is not a SQLite catalog."""
 
@@ -463,6 +467,40 @@ def _is_allowed(model: type, allowed: tuple[type, ...]) -> bool:
     return issubclass(model, allowed)
 
 
+def _is_model_class(value: Any) -> bool:
+    return isinstance(value, type) and issubclass(value, base.BaseModel)
+
+
+def _allowed_tuple(cls: type, value: Any) -> tuple[type, ...]:
+    allowed = (value,) if isinstance(value, type) else value
+    if not isinstance(allowed, (tuple, list)) or not all(map(_is_model_class, allowed)):
+        raise TypeError(
+            f"{cls.__qualname__}.allowed_models must be a BaseModel subclass "
+            f"or a tuple of them, got {value!r}"
+        )
+    # An empty tuple used to mean "any model".
+    return tuple(allowed) or (base.BaseModel,)
+
+
+def _mapping(obj: Any) -> dict | None:
+    """Return *obj* as a mapping, parsing JSON or YAML text."""
+    if isinstance(obj, str):
+        from pyswark.core.io.codecs import parse
+
+        try:
+            obj = parse(obj)
+        except ValueError:
+            return None
+        if isinstance(obj, list) and len(obj) == 1:
+            obj = obj[0]
+    return dict(obj) if isinstance(obj, Mapping) else None
+
+
+def _cannot_store(obj: Any, name: str | None = None) -> TypeError:
+    where = f" (name={name!r})" if name else ""
+    return TypeError(f"cannot store a value of type {type(obj).__name__}{where}")
+
+
 def _load_record(item: Any) -> Record:
     if isinstance(item, Record):
         return item
@@ -475,17 +513,37 @@ class Db(base.BaseModel):
     """A catalog of named records, held in memory or in a SQLite file.
 
     ``Db()`` creates an in-memory catalog and :meth:`open` opens a file.
-    Subclasses restrict what can be stored with ``allowed_models`` and accept
-    other inputs by overriding :meth:`_to_record`.
+    Subclasses restrict what can be stored with ``allowed_models``, build
+    models from plain input with ``default_model``, and customize conversion
+    with :meth:`to_model`, :meth:`default_name`, and :meth:`resolve_name`.
     """
 
-    allowed_models: ClassVar[tuple[type, ...]] = ()
-    """Model classes this catalog accepts. Empty accepts any model."""
+    allowed_models: ClassVar[type | tuple[type, ...]] = (base.BaseModel,)
+    """Model class, or tuple of classes, this catalog accepts. Subclasses count."""
+    default_model: ClassVar[type | None] = None
+    """Model class built from a dict or from JSON or YAML text."""
 
     catalogPath: Path | None = Field(default=None, description="SQLite file, or None in memory")
     engine_url: str = Field(default="", description="SQLAlchemy URL override")
 
     _store: _Store | None = PrivateAttr(default=None)
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        cls.allowed_models = _allowed_tuple(cls, cls.allowed_models)
+        default = cls.default_model
+        if default is None:
+            return
+        if not _is_model_class(default):
+            raise TypeError(
+                f"{cls.__qualname__}.default_model must be a BaseModel subclass, got {default!r}"
+            )
+        if not issubclass(default, cls.allowed_models):
+            raise TypeError(
+                f"{cls.__qualname__}.default_model {default.__qualname__} "
+                "is not covered by allowed_models"
+            )
 
     @model_validator(mode="wrap")
     @classmethod
@@ -570,30 +628,82 @@ class Db(base.BaseModel):
             self._store = _Store(url)
         return self._store
 
-    # -- extension point
+    # -- extension points
 
-    def _to_record(self, obj: Any, name: str | None) -> Record:
-        """Turn *obj* into the record to store. Override to accept more types."""
-        if isinstance(obj, Record):
-            if name and name != obj.info.name:
-                return Record(info=obj.info.clone(name=name), body=obj.body)
-            return obj
+    def to_model(self, obj: Any) -> base.BaseModel:
+        """Return the model to store for *obj*.
+
+        Models pass through. When ``default_model`` is set, a dict or JSON or
+        YAML text builds that model. Raise ``TypeError`` for other input.
+        """
         if isinstance(obj, base.BaseModel):
-            if not name:
-                raise ValueError(f"name is required for type={type(obj)}")
-            body = obj if isinstance(obj, Body) else Body(model=obj)
-            return Record(info=Info(name=name), body=body)
-        raise TypeError(f"cannot store a value of type {type(obj).__name__} (name={name!r})")
+            return obj
+        if self.default_model is not None and (fields := _mapping(obj)) is not None:
+            return self._build(self.default_model, fields)
+        raise _cannot_store(obj)
+
+    def default_name(self, obj: Any) -> str | None:
+        """Return a name for *obj* when the caller gave none.
+
+        *obj* is the original input, with JSON or YAML text already parsed.
+        By default a ``name`` key supplies it when ``default_model`` is set.
+        """
+        if self.default_model is not None and isinstance(obj, Mapping):
+            return obj.get("name")
+        return None
+
+    def resolve_name(self, name: str) -> str:
+        """Return the stored form of *name*. Every lookup and write uses this."""
+        return name
+
+    @staticmethod
+    def _build(model: type, fields: Mapping[str, Any]) -> base.BaseModel:
+        fields = dict(fields)
+        if "name" not in model.model_fields:
+            fields.pop("name", None)
+        return model(**fields)
+
+    def _key(self, name: Name) -> str:
+        return self.resolve_name(_name(name))
 
     def _checked(self, record: Record) -> Record:
-        if self.allowed_models:
+        allowed = self.allowed_models
+        if base.BaseModel not in allowed:
             model = TypeCheck.importType(record.body.model)
-            if not _is_allowed(model, tuple(self.allowed_models)):
-                raise ValueError(f"type={model} is not an allowed subclass: {self.allowed_models}")
+            if not _is_allowed(model, allowed):
+                raise ModelNotAllowedError(
+                    f"type={model} is not an allowed subclass: {self.allowed_models}"
+                )
         return record
 
     def _record(self, obj: Any, name: Name | None = None) -> Record:
-        return self._checked(self._to_record(obj, _name(name)))
+        name = _name(name)
+        if isinstance(obj, Record):
+            key = self._key(name or obj.info.name)
+            if key != obj.info.name:
+                obj = Record(info=obj.info.clone(name=key), body=obj.body)
+            return self._checked(obj)
+
+        if isinstance(obj, Body):
+            model = obj
+        else:
+            try:
+                model = self.to_model(obj)
+            except TypeError as exc:
+                if name and str(exc).startswith("cannot store") and "name=" not in str(exc):
+                    raise _cannot_store(obj, name) from None
+                raise
+            if not isinstance(model, base.BaseModel):
+                raise _cannot_store(model, name)
+        if not name:
+            source = obj
+            if isinstance(obj, str) and self.default_model is not None:
+                source = _mapping(obj) or obj
+            name = self.default_name(source)
+        if not name:
+            raise ValueError(f"name is required for type={type(model)}")
+        body = model if isinstance(model, Body) else Body(model=model)
+        return self._checked(Record(info=Info(name=self._key(name)), body=body))
 
     # -- writes
 
@@ -632,7 +742,7 @@ class Db(base.BaseModel):
 
     def delete(self, name: Name) -> bool:
         """Delete a record and return whether it existed."""
-        return self._storage().delete(_name(name))
+        return self._storage().delete(self._key(name))
 
     @contextmanager
     def transaction(self) -> Iterator[Self]:
@@ -644,10 +754,10 @@ class Db(base.BaseModel):
 
     def get(self, name: Name) -> Record | None:
         """Return the record called *name*, or ``None``."""
-        return self._storage().get(_name(name))
+        return self._storage().get(self._key(name))
 
     def __contains__(self, name: Name) -> bool:
-        return self._storage().contains(_name(name))
+        return self._storage().contains(self._key(name))
 
     def names(self, *, group: str | None = None) -> list[str]:
         """Return record names in insertion order.
@@ -670,6 +780,8 @@ class Db(base.BaseModel):
         Prefix it with ``-`` for descending order.
         """
         where = RecordFilter.model_validate(where if where is not None else {})
+        if where.name is not None:
+            where = where.model_copy(update={"name": self._key(where.name)})
         return self._storage().query(where, order_by, offset, limit)
 
     @property
@@ -709,10 +821,10 @@ class Db(base.BaseModel):
 
     # -- deprecated names
 
-    getByName = _compat.alias(get, "getByName")
-    deleteByName = _compat.alias(delete, "deleteByName")
-    getNames = _compat.alias(names, "getNames")
-    dispose = _compat.alias(close, "dispose")
+    getByName = _compat.forward("get", "getByName")
+    deleteByName = _compat.forward("delete", "deleteByName")
+    getNames = _compat.forward("names", "getNames")
+    dispose = _compat.forward("close", "dispose")
     materializeInMemory = _compat.alias(to_memory, "materializeInMemory")
 
     @classmethod
