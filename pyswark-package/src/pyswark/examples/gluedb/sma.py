@@ -1,4 +1,4 @@
-""" used in the gluedb blog post: https://pyt3r.github.io/ """
+""" used in the gluedb blog post: https://pyt3r.com/ """
 
 import importlib.util
 
