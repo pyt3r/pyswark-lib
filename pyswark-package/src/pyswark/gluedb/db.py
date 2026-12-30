@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from pyswark.core import _compat, extractor, io
-from pyswark.core.models import can_wrap, db, wrap
+from pyswark.core.models import db
 from pyswark.core.models.db import ModelNotAllowedError, Name, RecordNotFoundError
 from pyswark.core.models.uri import Uri
 from pyswark.gluedb.models.iomodel import IoModel
@@ -79,11 +79,12 @@ class Db(Base):
             return IoModel(uri=obj)
         if isinstance(obj, Mapping) and "uri" in obj:
             return self._build(IoModel, obj)
-        if self.default_model is not None:
-            return super().to_model(obj)
-        if can_wrap(obj):
-            return wrap(obj)
-        raise db._cannot_store(obj)
+        return super().to_model(obj)
+
+    def _to_plain(self, model: base.BaseModel) -> Any:
+        if isinstance(model, IoModel):
+            return model.model_dump(mode="json")
+        return super()._to_plain(model)
 
     def default_name(self, obj: Any) -> str | None:
         if isinstance(obj, Mapping) and "uri" in obj:

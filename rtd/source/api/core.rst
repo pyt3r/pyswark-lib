@@ -224,7 +224,9 @@ host ends in a known top-level domain, as in ``example.com/docs``.
 Database Models
 ^^^^^^^^^^^^^^^
 
-``Db`` is a catalog of named records, held in memory or in a SQLite file.
+``Db`` is a catalog of named records, held in memory or in a file. ``Db.open``
+and ``db.save`` handle SQLite (``.db``), typed JSON (``.pjson``), and plain
+``.json`` and ``.yaml``. See :doc:`gluedb` for the details.
 
 .. code-block:: python
 

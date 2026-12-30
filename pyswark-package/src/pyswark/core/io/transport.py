@@ -126,7 +126,13 @@ def read_file(uri: Uri, fmt: Format, transport: Mapping[str, Any], options: Mapp
     if fmt.local_path:
         return fmt.read(_local(uri, fmt, fs, path), **options)
     with _open(fs, path, _mode(fmt, "r"), fmt.compression) as fp:
-        return fmt.read(fp, **options)
+        data = fmt.read(fp, **options)
+    if fmt.name == "pjson" and isinstance(fs, LocalFileSystem):
+        from pyswark.core.io.db_catalog import is_catalog
+
+        if is_catalog(data) and data.catalogPath is None:
+            data._bind(Path(path), "pjson")
+    return data
 
 
 def write_file(data: Any, uri: Uri, fmt: Format, overwrite: bool, options: Mapping[str, Any]):

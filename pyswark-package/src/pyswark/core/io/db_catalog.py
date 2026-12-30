@@ -3,41 +3,32 @@
 A ``.gluedb`` file may hold either SQLite or a catalog serialized as JSON.
 """
 
-import json
+import sys
 from pathlib import Path
 
-from pyswark.core.models.db import Db, InvalidCatalogError
-from pyswark.lib.pydantic import ser_des
+from pyswark.core.models._catalog_files import holds_json
 
 
-def _holds_json(path: Path) -> bool:
-    if path.suffix.lower() != ".gluedb" or not path.is_file():
-        return False
-    with path.open("rb") as fp:
-        return fp.read(64).lstrip().startswith(b"{")
+def is_catalog(data) -> bool:
+    """Whether *data* is a catalog, without importing the catalog module."""
+    module = sys.modules.get("pyswark.core.models.db")
+    return module is not None and isinstance(data, module.Db)
 
 
-def read(path: Path) -> Db:
+def read(path: Path):
+    from pyswark.core.models.db import Db
     from pyswark.gluedb import db as gluedb
 
-    if _holds_json(path):
-        try:
-            catalog = ser_des.fromDict(json.loads(path.read_text(encoding="utf-8")))
-        except (ValueError, TypeError) as exc:
-            raise InvalidCatalogError(f"{path} is not a JSON catalog: {exc}") from exc
-        if not isinstance(catalog, Db):
-            raise InvalidCatalogError(f"{path} holds {type(catalog).__name__}, not a catalog")
-        return catalog
+    if holds_json(path):
+        return Db.open(path, format="pjson")
+    if not path.exists():
+        raise FileNotFoundError(f"catalog not found: {path}")
     # Catalogs written before the class was recorded are GlueDb catalogs.
     return Db.open_saved(path, default=gluedb.Db)
 
 
 def write(data, path: Path) -> None:
-    if not isinstance(data, Db):
+    if not is_catalog(data):
         raise TypeError(f"db format expects Db, got {type(data)}")
-    if _holds_json(path):
-        from pyswark.core import io
-
-        io.write(data, path, format="pjson", overwrite=True)
-        return
-    data.save(path)
+    # io.write has already checked whether replacing the file is allowed.
+    data.save(path, format="pjson" if holds_json(path) else "db", overwrite=True)

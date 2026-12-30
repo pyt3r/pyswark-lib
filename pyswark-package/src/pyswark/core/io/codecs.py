@@ -65,11 +65,25 @@ def _read_pjson(fp, **options):
 
 
 def _write_pjson(data, fp, **options):
-    from pyswark.core.models import db
+    from pyswark.core.io.db_catalog import is_catalog
     from pyswark.lib.pydantic.ser_des import toDict
 
-    envelope = data._envelope() if isinstance(data, db.Db) else toDict(data)
+    envelope = data._envelope() if is_catalog(data) else toDict(data)
     json.dump(envelope, fp, **options)
+
+
+def _plain(data):
+    from pyswark.core.io.db_catalog import is_catalog
+
+    return data.to_dict() if is_catalog(data) else data
+
+
+def _write_json(data, fp, **options):
+    json.dump(_plain(data), fp, **options)
+
+
+def _write_yaml(data, fp, **options):
+    yaml.safe_dump(_plain(data), fp, **options)
 
 
 def _read_yaml_docs(fp):
@@ -111,9 +125,9 @@ register_format("csv.gz", read=_read_csv_gz, write=_write_csv_gz, compression="g
                 extensions=["csv.gz"], aliases=["df.csv.gz", "df_csv_gz"], **_CSV)
 register_format("parquet", read=_read_parquet, write=_write_parquet, binary=True,
                 extensions=["parquet"], aliases=["df.parquet", "df_parquet"])
-register_format("json", read=json.load, write=json.dump, extensions=["json"], **_JSON)
+register_format("json", read=json.load, write=_write_json, extensions=["json"], **_JSON)
 register_format("pjson", read=_read_pjson, write=_write_pjson, extensions=["pjson"], **_JSON)
-register_format("yaml", read=yaml.safe_load, write=yaml.safe_dump,
+register_format("yaml", read=yaml.safe_load, write=_write_yaml,
                 extensions=["yaml", "yml", "doc.yaml", "doc.yml"], aliases=["yaml_doc"])
 register_format("yaml_docs", read=_read_yaml_docs, write=_write_yaml_docs,
                 extensions=["docs.yaml", "docs.yml"])

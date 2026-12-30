@@ -102,18 +102,19 @@ Create and use data catalogs:
 4. Persistence with Db.open
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``Db.open()`` opens a SQLite catalog file and creates it when it is missing.
-Each write is saved immediately:
+``Db.open()`` opens a ``.db``, ``.pjson``, ``.json``, or ``.yaml`` catalog and
+creates it when it is missing. A SQLite ``.db`` catalog saves each write
+immediately, and the other formats are written by ``db.save()``:
 
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
 
-   with Db.open('catalog.gluedb') as db:
+   with Db.open('catalog.db') as db:
        db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
        db.post({'window': 60}, name='kwargs')
 
-   with Db.open('catalog.gluedb') as db:
+   with Db.open('catalog.db') as db:
        print(db.names())  # ['JPM', 'kwargs']
 
 5. Time Series with DatetimeList and TsVector

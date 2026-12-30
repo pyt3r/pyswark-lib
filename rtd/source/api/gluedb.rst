@@ -135,28 +135,42 @@ Creating a New GlueDb
    # Save the database
    io.write(db, 'file:./my-analysis.pjson')
 
-Persisting with Db.open
-^^^^^^^^^^^^^^^^^^^^^^^
+Opening and Saving
+^^^^^^^^^^^^^^^^^^
 
-``Db.open()`` opens a SQLite catalog file and creates it when it is missing.
-Each write is saved immediately:
+``Db.open()`` picks the format from the extension and starts an empty catalog
+when the file is missing:
+
+- ``.db`` is SQLite. Every write is saved immediately.
+- ``.pjson`` keeps every record's type and timestamps.
+- ``.json`` and ``.yaml`` hold a plain ``{name: value}`` mapping. An entry
+  with a ``uri`` key is a link.
+- ``.gluedb`` may be SQLite or typed JSON.
+
+Flat files load into memory, and ``save()`` writes them back:
 
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
 
-   with Db.open('catalog.gluedb') as db:
-       db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
-       db.post({'window': 60}, name='kwargs')
+   with Db.open('prices.json') as db:
+       db.put(60, name='window')
+       db.put({'uri': 'prices.csv'}, name='prices')
+       db.query(where={'name_prefix': 'win'})
+       db.save()               # back to prices.json
+       db.save('prices.db')    # copy to SQLite
 
-   with Db.open('catalog.gluedb') as db:
-       print(db.names())  # ['JPM', 'kwargs']
+Replacing a different existing file needs ``overwrite=True``. Saving to a
+plain format raises ``TypeError`` when a value would lose its type, unless you
+pass ``format='pjson'``. ``Db.from_dict`` and ``db.to_dict`` convert the same
+mapping in memory. ``open`` restores the subclass that saved a ``.db`` or
+``.pjson`` file.
 
 Group several writes so they succeed or fail together:
 
 .. code-block:: python
 
-   with Db.open('catalog.gluedb') as db:
+   with Db.open('catalog.db') as db:
        with db.transaction():
            db.put({'window': 30}, name='kwargs')
            db.delete('JPM')

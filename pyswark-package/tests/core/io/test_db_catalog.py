@@ -167,7 +167,7 @@ def test_pyswark_uri_writes_through_the_package_path(tmp_path, monkeypatch):
 def test_read_defaults_to_gluedb_without_a_known_class(tmp_path, setup):
     path = tmp_path / f"{setup}.db"
     if setup == "no-meta":
-        gluedb.Db.open(path).close()
+        gluedb.Db(catalogPath=path).names()
     else:
         io.write(_catalog_with("one", {"a": 1}), path)
         conn = sqlite3.connect(path)

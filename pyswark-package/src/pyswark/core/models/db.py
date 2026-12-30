@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum as _enum
+import json
 import os
 import sqlite3
 import threading
@@ -20,6 +21,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 from pyswark.core import _compat
+from pyswark.core.models import _catalog_files as files
+from pyswark.core.models import can_wrap, primitive, wrap
 from pyswark.core.models.body import Body
 from pyswark.core.models.info import Info, to_utc
 from pyswark.core.models.mixin import TypeCheck
@@ -101,6 +104,16 @@ def _remove_files(path: Path, suffixes: Iterable[str] = ("", *_SIDECARS)) -> Non
         Path(f"{path}{suffix}").unlink(missing_ok=True)
 
 
+def _catalog_class(model_uri: Any) -> type[Db] | None:
+    if not model_uri or not isinstance(model_uri, str):
+        return None
+    try:
+        cls = locate(model_uri)
+    except LookupError:
+        return None
+    return cls if isinstance(cls, type) and issubclass(cls, Db) else None
+
+
 def _stored_class(path: Path) -> type[Db] | None:
     """Return the catalog class recorded in *path*, if it can be loaded."""
     try:
@@ -108,13 +121,11 @@ def _stored_class(path: Path) -> type[Db] | None:
             row = conn.execute(f"SELECT model_uri FROM {_META_TABLE} WHERE id=1").fetchone()
     except sqlite3.Error:
         return None
-    if not row or not row[0]:
-        return None
-    try:
-        cls = locate(row[0])
-    except LookupError:
-        return None
-    return cls if isinstance(cls, type) and issubclass(cls, Db) else None
+    return _catalog_class(row[0]) if row else None
+
+
+def _plain_round_trip(value: Any) -> Any:
+    return json.loads(json.dumps(value))
 
 
 # -- storage ------------------------------------------------------------------
@@ -510,7 +521,7 @@ def _load_record(item: Any) -> Record:
 
 
 class Db(base.BaseModel):
-    """A catalog of named records, held in memory or in a SQLite file.
+    """A catalog of named records, held in memory or in a file.
 
     ``Db()`` creates an in-memory catalog and :meth:`open` opens a file.
     Subclasses restrict what can be stored with ``allowed_models``, build
@@ -561,17 +572,121 @@ class Db(base.BaseModel):
         return db
 
     @classmethod
-    def open(cls, path: PathLike) -> Self:
-        """Open the catalog file at *path*, creating it when it is missing.
+    def open(cls, path: PathLike, *, format: str | None = None) -> Self:
+        """Open the catalog at *path*, starting an empty one when it is missing.
 
-        Raises :class:`InvalidCatalogError` when the file is not SQLite.
+        The extension picks the format: ``.pjson``, ``.json``, ``.yaml``, or
+        SQLite for ``.db`` and anything else. A ``.gluedb`` file may be SQLite
+        or JSON. SQLite catalogs save every write at once. Other formats load
+        into memory and reach the file on :meth:`save`.
+
+        A file saved by a subclass of this class opens as that subclass.
+        Raises :class:`InvalidCatalogError` when the file is not a catalog.
         """
         path = Path(path)
+        if path.is_dir():
+            raise InvalidCatalogError(f"{path} is a directory")
+        kind = files.choose(path, format)
+        if kind != "db":
+            return cls._open_flat(path, kind)
+
         _check_file(path)
+        created = not path.exists() or path.stat().st_size == 0
         path.parent.mkdir(parents=True, exist_ok=True)
-        db = cls(catalogPath=path)
-        db._storage()
+        saved = None if created else _stored_class(path)
+        target = saved if saved is not None and issubclass(saved, cls) else cls
+        db = target(catalogPath=path)
+        store = db._storage()
+        if created:
+            store.set_class(type(db).getModelUri())
         return db
+
+    @classmethod
+    def _open_flat(cls, path: Path, kind: str) -> Self:
+        if not path.exists():
+            db = cls()
+        else:
+            try:
+                data = files.load(path, kind)
+                db = cls._from_envelope(data) if kind == "pjson" else cls.from_dict(
+                    {} if data is None and kind == "yaml" else data
+                )
+            except (ValueError, TypeError) as exc:
+                raise InvalidCatalogError(f"{path} is not a {kind} catalog: {exc}") from exc
+        db._bind(path, kind)
+        return db
+
+    @classmethod
+    def _from_envelope(cls, data: Any) -> Self:
+        if not ser_des.isSerializedDict(data):
+            raise ValueError("expected keys 'model' and 'contents'")
+        saved = _catalog_class(data["model"])
+        if saved is None:
+            raise ValueError(f"{data['model']!r} is not a catalog class")
+        if issubclass(saved, cls):
+            return ser_des.fromDict(data)
+        return cls.model_validate(data["contents"])
+
+    def _bind(self, path: Path, kind: str) -> None:
+        # Undeclared, so the source file does not affect equality.
+        self._source = (path.resolve(), kind)
+
+    @property
+    def _origin(self) -> tuple[Path, str] | None:
+        if self.catalogPath is not None:
+            return self.catalogPath.resolve(), "db"
+        return getattr(self, "_source", None)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Self:
+        """Build an in-memory catalog from a plain ``{name: value}`` mapping."""
+        if not isinstance(data, Mapping):
+            raise TypeError(f"expected a mapping of names to values, got {type(data).__name__}")
+        db = cls()
+        records = []
+        for name, value in data.items():
+            model = db._from_plain(value)
+            body = model if isinstance(model, Body) else Body(model=model)
+            records.append(db._checked(Record(info=Info(name=db._key(str(name))), body=body)))
+        if records:
+            db._storage().insert(records)
+        return db
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the records as a plain ``{name: value}`` mapping.
+
+        Raises ``TypeError`` when a value would not come back unchanged.
+        """
+        plain = {}
+        for record in self.records:
+            name, model = record.info.name, record.to_model()
+            try:
+                value = self._to_plain(model)
+                restored = self._from_plain(_plain_round_trip(value))
+                lossless = type(restored) is type(model) and files.same(
+                    self._to_plain(restored), value
+                ) and restored == model
+            except (TypeError, ValueError):
+                lossless = False
+            if not lossless:
+                raise TypeError(
+                    f"record {name!r} ({type(model).__name__}) would lose its type in a "
+                    'plain format; use format="pjson"'
+                )
+            plain[name] = value
+        return plain
+
+    def _from_plain(self, value: Any) -> base.BaseModel:
+        if self.default_model is not None and isinstance(value, Mapping):
+            return self.default_model(**value)
+        return self.to_model(value)
+
+    def _to_plain(self, model: base.BaseModel) -> Any:
+        if isinstance(model, primitive.Interface):
+            return model.value
+        if self.default_model is not None and type(model) is self.default_model:
+            return model.model_dump(mode="json")
+        raise TypeError(f"{type(model).__name__} has no plain form")
 
     @classmethod
     def open_saved(cls, path: PathLike, *, default: type[Db] | None = None) -> Db:
@@ -582,11 +697,45 @@ class Db(base.BaseModel):
         path = Path(path)
         if not path.exists():
             raise FileNotFoundError(f"catalog not found: {path}")
-        _check_file(path)
-        return (_stored_class(path) or default or cls).open(path)
+        if files.choose(path) == "db":
+            _check_file(path)
+            if _stored_class(path) is None and default is not None:
+                return default.open(path)
+        return cls.open(path)
 
-    def save(self, path: PathLike) -> None:
-        """Save a copy of this catalog to *path*, replacing any file there."""
+    def save(
+        self, path: PathLike | None = None, *, overwrite: bool = False, format: str | None = None
+    ) -> None:
+        """Save this catalog.
+
+        Without *path*, or with the path it was opened from, this updates that
+        file. Any other *path* receives a copy, and replacing an existing file
+        there needs ``overwrite=True``.
+        """
+        from pyswark.core import io
+
+        origin = self._origin
+        if path is None:
+            if origin is None:
+                raise ValueError("this catalog has no file; pass a path to save()")
+            path = origin[0]
+        path = Path(path).resolve()
+        in_place = origin is not None and origin[0] == path
+        kind = files.choose(path, format or (origin[1] if in_place else None))
+
+        if kind != "db":
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = self._envelope() if kind == "pjson" else self.to_dict()
+            io.write(data, path, format="json" if kind == "pjson" else kind,
+                     overwrite=overwrite or in_place)
+            if in_place and self.catalogPath is None:
+                self._bind(path, kind)
+            return
+        if path.exists() and not (overwrite or in_place):
+            raise io.CannotOverwrite(str(path))
+        self._save_sqlite(path)
+
+    def _save_sqlite(self, path: Path) -> None:
         path = Path(path).resolve()
         model_uri = type(self).getModelUri()
         if self.catalogPath is not None and self.catalogPath.resolve() == path and path.exists():
@@ -634,12 +783,16 @@ class Db(base.BaseModel):
         """Return the model to store for *obj*.
 
         Models pass through. When ``default_model`` is set, a dict or JSON or
-        YAML text builds that model. Raise ``TypeError`` for other input.
+        YAML text builds that model. Otherwise plain values are wrapped. Raise
+        ``TypeError`` for other input.
         """
         if isinstance(obj, base.BaseModel):
             return obj
-        if self.default_model is not None and (fields := _mapping(obj)) is not None:
-            return self._build(self.default_model, fields)
+        if self.default_model is not None:
+            if (fields := _mapping(obj)) is not None:
+                return self._build(self.default_model, fields)
+        elif can_wrap(obj):
+            return wrap(obj)
         raise _cannot_store(obj)
 
     def default_name(self, obj: Any) -> str | None:
