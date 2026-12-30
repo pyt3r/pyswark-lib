@@ -5,13 +5,13 @@ from pyswark.core import fsspec, io
 from pyswark.core.io import CannotOverwrite
 from pyswark.core.models import collection
 from pyswark.core.models.db import InvalidCatalogError
-from pyswark.gluedb import db as gluedb
+from pyswark.folio import Folio
 from pyswark.sekrets import db as sekrets_db
 from pyswark.sekrets.models import generic
 
 
 def _catalog_with(name, payload):
-    catalog = gluedb.Db()
+    catalog = Folio()
     catalog.post(collection.Dict(payload), name=name)
     return catalog
 
@@ -88,17 +88,17 @@ def test_failed_overwrite_keeps_the_existing_catalog(tmp_path):
 
 def test_failed_write_removes_the_partial_catalog(tmp_path, monkeypatch):
     uri = tmp_path / "catalog.db"
-    source = gluedb.Db()
+    source = Folio()
     source.post(collection.Dict({"a": 1}), name="one")
     source.post(collection.Dict({"b": 2}), name="two")
-    original_post_all = gluedb.Db._storage
+    original_post_all = Folio._storage
 
     def fail_after_copy(self):
         store = original_post_all(self)
         store.copy_to = fail
         return store
 
-    monkeypatch.setattr(gluedb.Db, "_storage", fail_after_copy)
+    monkeypatch.setattr(Folio, "_storage", fail_after_copy)
 
     with pytest.raises(RuntimeError, match="disk full"):
         io.write(source, uri)
@@ -110,17 +110,17 @@ def test_failed_write_removes_the_partial_catalog(tmp_path, monkeypatch):
 def test_failed_overwrite_does_not_replace_existing_records(tmp_path, monkeypatch):
     uri = tmp_path / "catalog.db"
     io.write(_catalog_with("one", {"a": 1}), uri)
-    source = gluedb.Db()
+    source = Folio()
     source.post(collection.Dict({"b": 2}), name="two")
     source.post(collection.Dict({"c": 3}), name="three")
-    original_post_all = gluedb.Db._storage
+    original_post_all = Folio._storage
 
     def fail_after_copy(self):
         store = original_post_all(self)
         store.copy_to = fail
         return store
 
-    monkeypatch.setattr(gluedb.Db, "_storage", fail_after_copy)
+    monkeypatch.setattr(Folio, "_storage", fail_after_copy)
 
     with pytest.raises(RuntimeError, match="disk full"):
         io.write(source, uri, overwrite=True)
@@ -142,14 +142,6 @@ def test_overwrite_in_place_keeps_records_on_the_same_path(tmp_path):
     reopened.close()
 
 
-def test_write_accepts_gluedb_extension(tmp_path):
-    uri = tmp_path / "catalog.gluedb"
-
-    io.write(_catalog_with("one", {"a": 1}), uri)
-
-    assert _names(uri) == ["one"]
-
-
 def test_pyswark_uri_writes_through_the_package_path(tmp_path, monkeypatch):
     uri = "pyswark://demo.db"
     target = tmp_path / "demo.db"
@@ -164,10 +156,10 @@ def test_pyswark_uri_writes_through_the_package_path(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("setup", ["no-meta", "unknown-uri"])
-def test_read_defaults_to_gluedb_without_a_known_class(tmp_path, setup):
+def test_read_defaults_to_folio_without_a_known_class(tmp_path, setup):
     path = tmp_path / f"{setup}.db"
     if setup == "no-meta":
-        gluedb.Db(catalogPath=path).names()
+        Folio(catalogPath=path).names()
     else:
         io.write(_catalog_with("one", {"a": 1}), path)
         conn = sqlite3.connect(path)
@@ -176,7 +168,7 @@ def test_read_defaults_to_gluedb_without_a_known_class(tmp_path, setup):
         conn.close()
 
     with io.read(path) as loaded:
-        assert type(loaded) is gluedb.Db
+        assert type(loaded) is Folio
 
 
 def test_read_rejects_a_file_that_is_not_sqlite(tmp_path):
@@ -194,26 +186,3 @@ def test_read_missing_catalog_raises_without_creating_it(tmp_path):
         io.read(uri)
 
     assert not uri.exists()
-
-
-def test_read_opens_a_json_gluedb_file():
-    with io.read("pyswark://data/sma-example.gluedb") as loaded:
-        assert type(loaded) is gluedb.Db
-        assert loaded.extract("kwargs") == {"window": 60}
-
-
-def test_overwrite_keeps_a_json_gluedb_file_as_json(tmp_path):
-    path = tmp_path / "catalog.gluedb"
-    io.write(_catalog_with("one", {"a": 1}), path, format="pjson")
-
-    io.write(_catalog_with("two", {"b": 2}), path, overwrite=True)
-
-    assert io.read(path, format="pjson").names() == ["two"]
-
-
-def test_read_rejects_a_broken_json_gluedb_file(tmp_path):
-    path = tmp_path / "broken.gluedb"
-    path.write_text("{oops")
-
-    with pytest.raises(InvalidCatalogError, match="broken.gluedb"):
-        io.read(path)

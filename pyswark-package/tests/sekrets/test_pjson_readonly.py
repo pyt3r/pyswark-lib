@@ -2,7 +2,7 @@ import os
 import stat
 
 from pyswark.core import io
-from pyswark.gluedb import hub as gluedb_hub
+from pyswark.folio import hub as folio_hub
 from pyswark.sekrets import db as sekrets_db
 from pyswark.sekrets.models import generic as generic_model
 
@@ -18,7 +18,7 @@ def test_extract_from_db_works_on_read_only_dir(tmp_path):
     os.chmod(tmp_path, stat.S_IRUSR | stat.S_IXUSR)
 
     try:
-        hub = gluedb_hub.Hub()
+        hub = folio_hub.Hub()
         hub.post(str(uri), name="TEST")
         sekret = hub.extract("TEST").extract("alice")
     finally:

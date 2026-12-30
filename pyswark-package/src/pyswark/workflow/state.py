@@ -6,7 +6,7 @@ This module provides the runtime state abstractions used by workflow execution:
 - `Interface`: common state API (`extract`, `post`, `delete`) plus helpers for
   filtering/renaming state views.
 - `State`: dictionary-backed state with optional mutability guards.
-- `StateWithGlueDb`: GlueDb-backed state adapter for persisted model objects.
+- `StateWithFolio`: Folio-backed state adapter for persisted model objects.
 - `StateFromContainer`: lazy state view over a workflow :class:`StateContainer`.
 """
 
@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pyswark.core.models import wrap
 from pyswark.lib.pydantic import base
 
-from pyswark.gluedb import db
+from pyswark.folio import Folio
 
 
 class Interface( base.BaseModel ):
@@ -95,13 +95,13 @@ class State( Interface ):
         return sorted( self.backend )
 
 
-class StateWithGlueDb( Interface ):
-    backend : db.Db = Field( default_factory=dict )
+class StateWithFolio( Interface ):
+    backend : Folio = Field( default_factory=dict )
 
     def __init__( self, backend=None, **kw ):
         backend = backend or {}
         isDict  = isinstance( backend, dict )
-        super().__init__( backend=db.Db() if isDict else backend, **kw )
+        super().__init__( backend=Folio() if isDict else backend, **kw )
         if isDict:
             [ self.post( v, name=k ) for k, v in backend.items() ]
 
@@ -135,7 +135,7 @@ class StateFromContainer( Interface ):
     Lazy workflow state backed by a persisted :class:`~pyswark.workflow.container.state.StateContainer`.
 
     The workflow ``StateContainer`` is stored as :attr:`backend` (same pattern as
-    :class:`StateWithGlueDb` holding a GlueDb catalog). Unlike
+    :class:`StateWithFolio` holding a Folio catalog). Unlike
     :meth:`~pyswark.workflow.executable.executable.Executable.extractState`, slot
     values are read from disk only when :meth:`extract` is called.
     """

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any, ClassVar, Self
 
-from pyswark.gluedb.container.base import BaseContainer
+from pyswark.folio.container.base import BaseContainer
 from pyswark.workflow.container.frames import FramesContainer
 from pyswark.workflow.container.state import StateContainer
 from pyswark.workflow.step.model import DEFAULT_STATE_SLOT_EXTENSION
@@ -18,14 +18,14 @@ class WorkflowContainer(BaseContainer):
 
     .. code-block:: text
 
-        example-workflow.gluedbc/
+        example-workflow/
         ├── example-workflow.db
         ├── workflow.pjson
-        ├── state.gluedbc/
+        ├── state/
         │   ├── state.db
-        │   ├── inputs.gluedbc/
-        │   └── outputs.gluedbc/
-        └── frames.gluedbc/
+        │   ├── inputs/
+        │   └── outputs/
+        └── frames/
             ├── frames.db
             ├── 0.pjson
             └── ...
@@ -34,7 +34,7 @@ class WorkflowContainer(BaseContainer):
     """
 
     _RESERVED: ClassVar[tuple[str, ...]] = ("workflow", "state", "frames")
-    _LAYOUT: ClassVar[tuple[str, ...]] = ("state.gluedbc", "frames.gluedbc")
+    _LAYOUT: ClassVar[tuple[str, ...]] = ("state", "frames")
 
     workflow: Workflow | None = None
     stateContainer: StateContainer | None = None

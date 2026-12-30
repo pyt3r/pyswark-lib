@@ -90,7 +90,7 @@ def test_subclass_can_extend_views():
                     id="extra",
                     label="Extra",
                     kind="artifact_path",
-                    artifactPath="outputs.gluedbc/extra.pjson",
+                    artifactPath="outputs/extra.pjson",
                 ),
             ]
 
@@ -99,7 +99,7 @@ def test_subclass_can_extend_views():
     views = wf.getResultViews()
 
     assert [v.id for v in views] == ["preview", "table", "workflow", "extra"]
-    assert views[3].artifactPath == "outputs.gluedbc/extra.pjson"
+    assert views[3].artifactPath == "outputs/extra.pjson"
 
 
 def test_write_and_read_result_views_round_trip(tmp_path):

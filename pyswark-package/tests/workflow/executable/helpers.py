@@ -44,7 +44,7 @@ def buildFailingExecutableContainer(parent):
             )
         ]
     )
-    workflow = WorkflowContainer.create(parent / "failing-workflow.gluedbc")
+    workflow = WorkflowContainer.create(parent / "failing-workflow")
     workflow.add_input("a.json", {"key": "a", "v": 1})
     workflow.add_input("b.json", {"key": "b", "v": 2})
     workflow.add_output("d.pjson")
@@ -63,7 +63,7 @@ def buildExecutableContainer(parent):
             )
         ]
     )
-    workflow = WorkflowContainer.create(parent / "example-workflow.gluedbc")
+    workflow = WorkflowContainer.create(parent / "example-workflow")
     workflow.add_input("a.json", {"key": "a", "v": 1825})
     workflow.add_input("b.json", {"key": "b", "v": 410})
     workflow.add_output("d.pjson")
@@ -82,7 +82,7 @@ def buildCacheableExecutableContainer(parent):
             )
         ],
     )
-    workflow = WorkflowContainer.create(parent / "cacheable-workflow.gluedbc")
+    workflow = WorkflowContainer.create(parent / "cacheable-workflow")
     workflow.add_input("a.pjson", InputV(key="a", v=1825))
     workflow.add_input("b.pjson", InputV(key="b", v=410))
     workflow.add_output("d.pjson")

@@ -1,13 +1,7 @@
-"""Read and write catalogs stored as SQLite ``.db`` files.
-
-A ``.gluedb`` file may hold either SQLite or a catalog serialized as JSON.
-"""
+"""Read and write catalogs stored as SQLite ``.db`` files."""
 
 import sys
 from pathlib import Path
-
-from pyswark.core.models._catalog_files import holds_json
-
 
 def is_catalog(data) -> bool:
     """Whether *data* is a catalog, without importing the catalog module."""
@@ -17,18 +11,16 @@ def is_catalog(data) -> bool:
 
 def read(path: Path):
     from pyswark.core.models.db import Db
-    from pyswark.gluedb import db as gluedb
+    from pyswark.folio import Folio
 
-    if holds_json(path):
-        return Db.open(path, format="pjson")
     if not path.exists():
         raise FileNotFoundError(f"catalog not found: {path}")
-    # Catalogs written before the class was recorded are GlueDb catalogs.
-    return Db.open_saved(path, default=gluedb.Db)
+    # Catalogs written before the class was recorded are Folio catalogs.
+    return Db.open_saved(path, default=Folio)
 
 
 def write(data, path: Path) -> None:
     if not is_catalog(data):
         raise TypeError(f"db format expects Db, got {type(data)}")
     # io.write has already checked whether replacing the file is allowed.
-    data.save(path, format="pjson" if holds_json(path) else "db", overwrite=True)
+    data.save(path, format="db", overwrite=True)

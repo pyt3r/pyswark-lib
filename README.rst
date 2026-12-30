@@ -62,3 +62,13 @@ Give it a try:
     $ pip install pyswark
 
 
+Folio
+-----
+
+Folio (``pyswark.folio``) is a lightweight artifact registry for Python
+projects. It keeps datasets, files, and settings in one catalog and returns
+each one by name.
+
+- `Folio overview <https://github.com/pyt3r/pyswark-lib/blob/master/pyswark-package/src/pyswark/folio/README.md>`_
+- `Folio user guide <https://pyswark-lib.readthedocs.io/en/latest/folio.html>`_
+- `Example project <https://github.com/pyt3r/pyswark-lib/tree/master/examples/folio>`_

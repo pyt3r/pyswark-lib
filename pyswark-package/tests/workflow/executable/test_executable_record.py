@@ -26,7 +26,7 @@ def test_record_round_trip():
     record = ExecutableRecord(
         executableId="etl-backtest-2022",
         app="baseball",
-        containerUri="CONTAINERS.gluedbc/pyswark-apps.gluedbc/baseball.gluedbc/etl-backtest-2022.gluedbc",
+        containerUri="CONTAINERS/pyswark-apps/baseball/etl-backtest-2022",
     )
 
     restored = ExecutableRecord.fromDict(record.toDict())

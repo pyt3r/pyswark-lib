@@ -10,12 +10,12 @@ from pyswark.lib.pydantic import base
 
 
 DEFAULT_STATE_SLOT_EXTENSION = "pjson"
-"""Default filename extension segment for GlueDb state slots and frame indices (no leading dot; e.g. ``pjson`` → ``slot.pjson``)."""
+"""Default filename extension segment for Folio state slots and frame indices (no leading dot; e.g. ``pjson`` → ``slot.pjson``)."""
 
 
 class IODef( base.BaseModel ):
     """
-    How a model input field or model output should be persisted in GlueDb state.
+    How a model input field or model output should be persisted in Folio state.
 
     Keys in :attr:`StepModel.ioDefs` are **model** input field names and
     ``execute()`` output keys; :class:`Workflow` maps those to state slot names
@@ -51,7 +51,7 @@ class Return:
 class StepModel( base.BaseModel ):
     """Base model used by steps.
 
-    Default GlueDb state slot extension for this family of models matches
+    Default Folio state slot extension for this family of models matches
     :data:`~pyswark.workflow.step.model.DEFAULT_STATE_SLOT_EXTENSION` (see
     :attr:`defaultSlotExtension` and :class:`IODef`).
     """

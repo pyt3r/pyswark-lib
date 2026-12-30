@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas
 import pytest
 from pandas.testing import assert_frame_equal
-from pyswark.gluedb.container.base import BaseContainer
+from pyswark.folio.container.base import BaseContainer
 from pyswark.util.execution import ExecutionLogRecord, ExecutionMetrics, ExecutionStatus
 from pyswark.workflow.executable.executable import Executable
 from pyswark.workflow.executable.execution_details import (

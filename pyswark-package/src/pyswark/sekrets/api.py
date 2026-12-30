@@ -3,7 +3,7 @@ Secrets Management API
 ======================
 
 This module provides a secure API for accessing credentials and secrets.
-Secrets are stored in GlueDb databases organized by protocol and accessed
+Secrets are stored in Folio catalogs organized by protocol and accessed
 by username.
 
 Security Note
@@ -43,7 +43,7 @@ def get( name, protocol=None ):
 
     Example
     -------
-    >>> creds = get('sgdrive2', 'myuser')
+    >>> creds = get('myuser', 'sgdrive2')
     """
     hub = getHub()
     if protocol is not None:
@@ -54,7 +54,7 @@ def get( name, protocol=None ):
         catalog = hub.extract( protocol )
         if name in catalog:
             return catalog.extract( name )
-    from pyswark.gluedb.db import RecordNotFoundError
+    from pyswark.folio.folio import RecordNotFoundError
     raise RecordNotFoundError( f"no record named {name!r}" )
 
 
@@ -87,7 +87,7 @@ def getDb( protocol ):
 
     Returns
     -------
-    GlueDb
+    pyswark.sekrets.db.Db
         The secrets database for this protocol.
     """
     hub = getHub()

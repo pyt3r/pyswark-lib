@@ -15,12 +15,12 @@ def state(tmp_path):
     return buildStateContainer(tmp_path)
 
 
-def test_layout_has_state_hub_and_nested_gluedb(state):
+def test_layout_has_state_hub_and_nested_folio(state):
     root = state.path
 
     assert (root / "state.db").exists()
-    assert (root / "inputs.gluedbc" / "inputs.db").exists()
-    assert (root / "outputs.gluedbc" / "outputs.db").exists()
+    assert (root / "inputs" / "inputs.db").exists()
+    assert (root / "outputs" / "outputs.db").exists()
     hub = io.read(root / "state.db")
     assert set(hub.names()) == {"inputs", "outputs"}
 

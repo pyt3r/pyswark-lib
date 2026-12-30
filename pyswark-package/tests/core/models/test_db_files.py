@@ -5,13 +5,12 @@ import yaml
 from pyswark.core import io
 from pyswark.core.models import wrap
 from pyswark.core.models.db import Db, InvalidCatalogError
-from pyswark.gluedb.db import Db as GlueDb
-from pyswark.gluedb.models.iomodel import IoModel
+from pyswark.folio import Folio, IoModel
 from pyswark.lib.pydantic import base
 from pyswark.sekrets.db import Db as SecretsDb
 from pyswark.sekrets.models import generic
 
-FILES = ["c.db", "c.pjson", "c.json", "c.yaml", "c.gluedb"]
+FILES = ["c.db", "c.pjson", "c.json", "c.yaml"]
 
 
 class Ticker(base.BaseModel):
@@ -70,19 +69,19 @@ def test_save_without_a_file_needs_a_path():
 
 
 def test_plain_formats_store_links_as_uri_entries(tmp_path):
-    db = GlueDb.from_dict({"prices": "prices.csv", "window": 60})
+    db = Folio.from_dict({"prices": "prices.csv", "window": 60})
     db.save(tmp_path / "c.yaml")
 
     assert yaml.safe_load((tmp_path / "c.yaml").read_text()) == {
         "prices": {"uri": "prices.csv"},
         "window": 60,
     }
-    assert GlueDb.open(tmp_path / "c.yaml").get_model("prices") == IoModel(uri="prices.csv")
+    assert Folio.open(tmp_path / "c.yaml").get_model("prices") == IoModel(uri="prices.csv")
 
 
 @pytest.mark.parametrize("value", [Ticker(symbol="AAPL"), (1, 2), wrap("notes.txt")])
 def test_lossy_plain_save_is_refused(tmp_path, value):
-    db = GlueDb()
+    db = Folio()
     db.put(value, name="x")
 
     with pytest.raises(TypeError, match="pjson"):
@@ -90,7 +89,7 @@ def test_lossy_plain_save_is_refused(tmp_path, value):
     assert not (tmp_path / "c.json").exists()
 
     db.save(tmp_path / "c.json", format="pjson")
-    assert GlueDb.open(tmp_path / "c.json", format="pjson").names() == ["x"]
+    assert Folio.open(tmp_path / "c.json", format="pjson").names() == ["x"]
 
 
 def test_default_model_round_trips_through_plain_json(tmp_path):
@@ -110,8 +109,8 @@ def test_open_restores_a_compatible_subclass(tmp_path, filename):
 
     with Db.open(tmp_path / filename) as db:
         assert type(db) is SecretsDb
-    with GlueDb.open(tmp_path / filename) as db:
-        assert type(db) is GlueDb
+    with Folio.open(tmp_path / filename) as db:
+        assert type(db) is Folio
 
 
 @pytest.mark.parametrize(("filename", "text"), [("c.json", "[1]"), ("c.pjson", "{}")])

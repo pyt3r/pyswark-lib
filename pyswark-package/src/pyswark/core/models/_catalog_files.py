@@ -13,14 +13,6 @@ FLAT_FORMATS = ("pjson", "json", "yaml")
 FORMATS = ("db", *FLAT_FORMATS)
 
 
-def holds_json(path: Path) -> bool:
-    """Whether *path* is a ``.gluedb`` file holding JSON."""
-    if path.suffix.lower() != ".gluedb" or not path.is_file():
-        return False
-    with path.open("rb") as fp:
-        return fp.read(64).lstrip().startswith(b"{")
-
-
 def choose(path: Path, format: str | None = None) -> str:
     """Return the catalog format for *path*. Unknown extensions mean SQLite."""
     from pyswark.core.io.registry import find_format, get_format
@@ -30,8 +22,6 @@ def choose(path: Path, format: str | None = None) -> str:
         if name not in FORMATS:
             raise ValueError(f"cannot store a catalog as {format!r}; choose from {', '.join(FORMATS)}")
         return name
-    if holds_json(path):
-        return "pjson"
     found = find_format(path)
     return found.name if found is not None and found.name in FORMATS else "db"
 

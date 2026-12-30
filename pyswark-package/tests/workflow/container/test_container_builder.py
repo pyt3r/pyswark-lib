@@ -39,7 +39,7 @@ def _noop_workflow():
 
 
 def test_state_create_creates_valid_state_container(tmp_path):
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
 
     state.add_input("uri.txt", "file:///tmp/schedule.html")
     state.add_output("clean.pjson", OutputModel(clean=7))
@@ -50,7 +50,7 @@ def test_state_create_creates_valid_state_container(tmp_path):
 
 def test_state_post_from_state_schema(tmp_path):
     schema = _noop_workflow().getStateSchema()
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
 
     state.add_schema_slots(
         schema,
@@ -64,7 +64,7 @@ def test_state_post_from_state_schema(tmp_path):
 
 def test_state_post_from_state_schema_honors_uri_overrides(tmp_path):
     schema = _noop_workflow().getStateSchema()
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
 
     state.add_schema_slots(
         schema,
@@ -74,7 +74,7 @@ def test_state_post_from_state_schema_honors_uri_overrides(tmp_path):
         output_objects={"clean": OutputModel(clean=9)},
     )
 
-    assert (tmp_path / "state.gluedbc" / "inputs.gluedbc" / "uri.txt").exists()
+    assert (tmp_path / "state" / "inputs" / "uri.txt").exists()
 
 
 def test_state_post_from_state_schema_passes_iodef_datahandler(tmp_path):
@@ -83,17 +83,17 @@ def test_state_post_from_state_schema_passes_iodef_datahandler(tmp_path):
         producesOutputs=[],
         ioBySlot={"uri": IODef(extension="json", datahandler="json")},
     )
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
 
     state.add_schema_slots(schema, input_objects={"uri": {"v": 1}})
 
-    assert (tmp_path / "state.gluedbc" / "inputs.gluedbc" / "uri.json").exists()
+    assert (tmp_path / "state" / "inputs" / "uri.json").exists()
     assert state.inputs.extract("uri") == {"v": 1}
 
 
 def test_state_post_from_state_schema_uses_default_suffix_when_schema_io_disabled(tmp_path):
     schema = StateSchema(requiredInputs=["uri"], producesOutputs=["clean"])
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
 
     state.add_schema_slots(schema, input_suffix=".json", output_suffix="")
 
@@ -102,7 +102,7 @@ def test_state_post_from_state_schema_uses_default_suffix_when_schema_io_disable
 
 
 def test_state_create_rejects_overlapping_input_and_output_names(tmp_path):
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
     state.add_input("shared.json", {"v": 1})
     state.add_output("shared.pjson")
 
@@ -112,7 +112,7 @@ def test_state_create_rejects_overlapping_input_and_output_names(tmp_path):
 
 def test_state_ensure_output_slots_adds_missing_outputs(tmp_path):
     schema = _noop_workflow().getStateSchema()
-    state = StateContainer.create(tmp_path / "state.gluedbc")
+    state = StateContainer.create(tmp_path / "state")
     state.add_schema_slots(schema, input_objects={"uri": "file:///tmp/schedule.html"})
     extra = StateSchema(
         requiredInputs=[],
@@ -128,14 +128,14 @@ def test_state_ensure_output_slots_adds_missing_outputs(tmp_path):
 
 
 def test_workflow_post_from_state_schema_requires_workflow_or_schema(tmp_path):
-    workflow = WorkflowContainer.create(tmp_path / "example-workflow.gluedbc")
+    workflow = WorkflowContainer.create(tmp_path / "example-workflow")
 
     with pytest.raises(TypeError, match="workflow or schema"):
         workflow.add_schema_slots()
 
 
 def test_frames_create_creates_valid_frames_container(tmp_path):
-    frames = FramesContainer.create(tmp_path / "frames.gluedbc")
+    frames = FramesContainer.create(tmp_path / "frames")
     for name in "012":
         frames.add_slot(f"{name}.pjson")
 
@@ -144,7 +144,7 @@ def test_frames_create_creates_valid_frames_container(tmp_path):
 
 
 def test_frames_ensure_frame_slots_creates_one_slot_per_step(tmp_path):
-    frames = FramesContainer.create(tmp_path / "frames.gluedbc")
+    frames = FramesContainer.create(tmp_path / "frames")
 
     frames.ensure_frame_slots(_noop_workflow())
 
@@ -166,7 +166,7 @@ def test_frames_ensure_frame_slots_adds_missing_indices(tmp_path):
             ),
         ]
     )
-    frames = FramesContainer.create(tmp_path / "frames.gluedbc")
+    frames = FramesContainer.create(tmp_path / "frames")
     frames.add_slot("0.pjson")
     before = frames.ioHub.get("0")
 
@@ -178,7 +178,7 @@ def test_frames_ensure_frame_slots_adds_missing_indices(tmp_path):
 
 def test_workflow_create_defers_frames_to_executable(tmp_path):
     workflow_model = _noop_workflow()
-    workflow = WorkflowContainer.create(tmp_path / "example-workflow.gluedbc")
+    workflow = WorkflowContainer.create(tmp_path / "example-workflow")
 
     workflow.add_schema_slots(
         workflow_model,
@@ -188,7 +188,7 @@ def test_workflow_create_defers_frames_to_executable(tmp_path):
     workflow.set_workflow(workflow_model)
 
     assert workflow.ioHub.get("frames") is not None
-    assert FramesContainer.create(workflow.path / "frames.gluedbc").names() == []
+    assert FramesContainer.create(workflow.path / "frames").names() == []
 
     container = Executable(path=workflow.path)
     clean = container.getStateContainer().outputs.extract("clean")
@@ -200,7 +200,7 @@ def test_workflow_create_defers_frames_to_executable(tmp_path):
 
 
 def test_opening_a_workflow_container_requires_a_workflow(tmp_path):
-    workflow = WorkflowContainer.create(tmp_path / "example-workflow.gluedbc")
+    workflow = WorkflowContainer.create(tmp_path / "example-workflow")
     workflow.add_input("uri.txt", "file:///tmp/schedule.html")
     workflow.add_output("clean.pjson")
 

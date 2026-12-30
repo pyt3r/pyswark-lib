@@ -20,7 +20,7 @@ The package is organized into layers, with each layer building on the ones below
    :maxdepth: 2
    :caption: Application Layer (Layer 2)
 
-   gluedb
+   folio
    workflow
    tensor
    ts
@@ -42,8 +42,8 @@ Quick Import Guide
    # I/O operations (core layer)
    from pyswark.core import io
 
-   # Data catalogs (application layer)
-   from pyswark.gluedb import api
+   # Artifact catalogs (application layer)
+   from pyswark.folio import Folio
 
    # Workflows
    from pyswark.workflow.workflow import Workflow

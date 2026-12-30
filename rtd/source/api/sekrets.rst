@@ -13,7 +13,7 @@ Key Concepts
 ------------
 
 - Credentials are organized by **protocol** (service type)
-- Each protocol has its own GlueDb of credentials
+- Each protocol has its own Folio catalog of credentials
 - Credentials are accessed by **username**
 
 API Functions

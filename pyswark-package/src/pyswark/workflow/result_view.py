@@ -20,7 +20,7 @@ from pyswark.lib.pydantic import base
 
 
 RESULT_VIEWS_FILENAME = ".resultViews.pjson"
-"""Hidden sidecar next to ``workflow.pjson`` so GlueDb container validation ignores it."""
+"""Hidden sidecar next to ``workflow.pjson`` so Folio container validation ignores it."""
 
 
 ResultViewKind = Literal[
@@ -50,7 +50,7 @@ class ResultView( base.BaseModel ):
       ``inspect_executable`` enriches ``artifactPath`` from the persisted
       state container. ``model`` is an optional hint for the preview UI.
     - ``artifact_path`` — set ``artifactPath`` to a container-relative path
-      (e.g. ``"outputs.gluedbc/parsed.pjson"``) known at definition time.
+      (e.g. ``"outputs/parsed.pjson"``) known at definition time.
     - ``workflow`` — ignores kind-specific fields; renders the workflow
       graph, dependencies, step table, and frame logs.
     - ``preview`` — ignores kind-specific fields; renders the file preview
