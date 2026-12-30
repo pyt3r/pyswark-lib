@@ -1,6 +1,9 @@
+import sys
+import textwrap
 from datetime import datetime
 
 import pytest
+from pydantic import ValidationError
 from pyswark.lib.pydantic import BaseModel, registry, ser_des
 
 
@@ -229,3 +232,198 @@ def test_sibling_without_shared_uri_or_anchor_raises():
         class Sibling(BaseModel):
             __VERSION__ = 1
             x: int
+
+
+class Shape(BaseModel):
+    __VERSION__ = 0
+    side: int
+
+
+class ShapeV1(Shape):
+    __VERSION__ = 1
+    color: str = "red"
+
+
+class ShapeV2(BaseModel):
+    __MODEL_URI__ = Shape.getModelUri()
+    __VERSION__ = 2
+    sides: list[int]
+    drawnAt: datetime = datetime(2026, 5, 11, 7, 0, 0)
+
+
+class Canvas(BaseModel):
+    main: Shape
+    shapes: list[Shape] = []
+    byName: dict[str, Shape] = {}
+    spare: Shape | None = None
+
+
+class StrictCanvas(BaseModel):
+    main: ShapeV1
+
+
+class Tree(BaseModel):
+    __VERSION__ = 0
+    children: list["Tree"] = []
+
+
+class TreeV1(Tree):
+    __VERSION__ = 1
+    label: str = "leaf"
+
+
+class TreeV2(BaseModel):
+    __MODEL_URI__ = Tree.getModelUri()
+    __VERSION__ = 2
+    children: list[Tree] = []
+    label: str = "branch"
+
+
+def _shapes():
+    return [Shape(side=1, version=0), ShapeV1(side=2, color="blue"), ShapeV2(sides=[3, 4])]
+
+
+@pytest.mark.parametrize("version, expected", [(None, "Cold"), (0, "Cold"), (1, "ColdV1")])
+def test_first_load_imports_module_and_resolves_version(tmp_path, monkeypatch, version, expected):
+    module = f"pyswark_cold_start_{version}"
+    (tmp_path / f"{module}.py").write_text(
+        textwrap.dedent(
+            """
+            from pyswark.lib.pydantic import BaseModel
+
+            class Cold(BaseModel):
+                __VERSION__ = 0
+                x: int
+
+            class ColdV1(Cold):
+                __VERSION__ = 1
+            """
+        )
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    uri = f"{module}.Cold"
+    contents = {"x": 1} if version is None else {"x": 1, "version": version}
+    assert not registry.is_registered(uri)
+    try:
+        restored = ser_des.fromDict({"model": uri, "contents": contents})
+        assert type(restored).__name__ == expected
+    finally:
+        sys.modules.pop(module, None)
+
+
+def test_first_load_rejects_unknown_version(tmp_path, monkeypatch):
+    module = "pyswark_cold_start_unknown"
+    (tmp_path / f"{module}.py").write_text(
+        "from pyswark.lib.pydantic import BaseModel\n"
+        "class Cold(BaseModel):\n"
+        "    __VERSION__ = 0\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    try:
+        with pytest.raises(ValueError, match="Unknown version 9"):
+            ser_des.fromDict({"model": f"{module}.Cold", "contents": {"version": 9}})
+    finally:
+        sys.modules.pop(module, None)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_nested_family_members_round_trip(index):
+    shapes = _shapes()
+    canvas = Canvas(
+        main=shapes[index],
+        shapes=shapes,
+        byName={str(i): shape for i, shape in enumerate(shapes)},
+        spare=shapes[index],
+    )
+    contents = canvas.toDict()["contents"]
+    assert contents["main"] == shapes[index].model_dump(mode="json")
+    assert contents["shapes"] == [s.model_dump(mode="json") for s in shapes]
+
+    for restored in (
+        Canvas.fromJson(canvas.toJson()),
+        Canvas.model_validate_json(canvas.model_dump_json()),
+    ):
+        assert restored == canvas
+        assert type(restored.main) is type(shapes[index])
+        assert type(restored.spare) is type(shapes[index])
+        assert [type(s) for s in restored.shapes] == [Shape, ShapeV1, ShapeV2]
+        assert [type(s) for s in restored.byName.values()] == [Shape, ShapeV1, ShapeV2]
+
+
+def test_nested_serialization_keeps_dump_options():
+    canvas = Canvas(main=ShapeV2(sides=[1]), spare=ShapeV1(side=2))
+    dumped = canvas.model_dump(include={"main": {"sides"}, "spare": {"color"}})
+    assert dumped == {"main": {"sides": [1]}, "spare": {"color": "red"}}
+    dumped = canvas.model_dump(exclude_defaults=True, exclude={"main": {"sides"}})
+    assert dumped == {"main": {"version": 2}, "spare": {"version": 1, "side": 2}}
+
+
+def test_nested_missing_version_defaults_to_v0():
+    canvas = Canvas.model_validate(
+        {"main": {"side": 1}, "shapes": [{"side": 2, "version": None}]}
+    )
+    assert type(canvas.main) is Shape
+    assert canvas.main.version == 0
+    assert type(canvas.shapes[0]) is Shape
+
+
+@pytest.mark.parametrize("version", [99, [1]])
+def test_nested_unknown_version_raises(version):
+    with pytest.raises(ValidationError, match="Unknown version"):
+        Canvas.model_validate({"main": {"side": 1, "version": version}})
+
+
+def test_nested_field_rejects_other_families():
+    with pytest.raises(ValidationError):
+        Canvas(main=X_v1(x=1))
+
+
+def test_field_typed_as_later_version_stays_strict():
+    assert type(StrictCanvas(main=ShapeV1(side=1)).main) is ShapeV1
+    with pytest.raises(ValidationError, match="expects version 1"):
+        StrictCanvas.model_validate({"main": {"side": 1, "version": 0}})
+    with pytest.raises(ValidationError):
+        StrictCanvas(main=ShapeV2(sides=[1]))
+
+
+def test_anchor_model_validate_routes_by_version():
+    assert type(Shape.model_validate({"side": 1})) is Shape
+    assert type(Shape.model_validate({"side": 1, "version": 1})) is ShapeV1
+    assert type(Shape.model_validate({"sides": [1], "version": 2})) is ShapeV2
+    assert Shape(side=1, version=0).model_dump() == {"version": 0, "side": 1}
+
+
+def test_clone_as_version_targets_the_requested_class():
+    assert type(X_v2(x=1).cloneAsVersion(0)) is X
+    with pytest.raises(ValidationError):
+        Shape(side=1, version=0).cloneAsVersion(2)
+
+
+def test_recursive_family_round_trip():
+    tree = Tree(
+        version=0,
+        children=[
+            TreeV1(children=[TreeV2(children=[TreeV1(label="deep")])]),
+            Tree(version=0, children=[TreeV2()]),
+        ],
+    )
+    contents = tree.toDict()["contents"]
+    assert contents["children"][0]["children"][0]["children"][0]["label"] == "deep"
+    assert contents["children"][1]["children"][0]["label"] == "branch"
+    restored = Tree.fromJson(tree.toJson())
+    assert restored == tree
+    assert type(restored.children[0].children[0].children[0]) is TreeV1
+
+
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_json_schema_generation(mode):
+    assert "side" in Shape.model_json_schema(mode=mode)["properties"]
+    canvas = Canvas.model_json_schema(mode=mode)
+    assert "side" in canvas["$defs"]["Shape"]["properties"]
+    tree = Tree.model_json_schema(mode=mode)
+    assert "children" in tree["$defs"]["Tree"]["properties"]
+
+
+def test_unversioned_schema_is_not_wrapped():
+    assert NestedChild.__pydantic_core_schema__["type"] == "model"
+    assert ShapeV1.__pydantic_core_schema__["type"] == "model"
