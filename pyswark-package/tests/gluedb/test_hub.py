@@ -1,9 +1,9 @@
 import pandas
 import pytest
-from pydantic import ValidationError
 from pyswark.core import io
 from pyswark.core.models import collection
 from pyswark.gluedb import hub as hub_module
+from pyswark.gluedb.db import RecordNotFoundError
 from pyswark.lib.pydantic import base, ser_des
 
 from gluedb.helpers import build_db_1, build_db_2, build_hub
@@ -82,8 +82,9 @@ def test_post_to_db_persists_to_the_uri(uri_backed_hub):
 def test_post_to_db_reads_a_name_from_a_plain_dict():
     hub = build_hub()
 
-    with pytest.raises(ValidationError, match="name"):
-        hub.postToDb({"name": "from_dict", "uri": "file:///tmp/x"}, "db_1")
+    record = hub.postToDb({"name": "from_dict", "uri": "file:///tmp/x"}, "db_1")
+
+    assert record.info.name == "from_dict"
 
 
 def test_post_to_db_requires_a_name():
@@ -144,8 +145,9 @@ def test_put_to_db_persists_to_the_uri(uri_backed_hub):
 def test_put_to_db_reads_a_name_from_a_plain_dict():
     hub = build_hub()
 
-    with pytest.raises(ValidationError, match="name"):
-        hub.putToDb({"name": "a", "uri": "file:///tmp/x"}, "db_1")
+    record = hub.putToDb({"name": "a", "uri": "file:///tmp/x"}, "db_1")
+
+    assert record.to_model().uri == "file:///tmp/x"
 
 
 def test_put_to_db_requires_a_name():
@@ -267,3 +269,8 @@ def test_extract_rejects_a_hub_entry_that_is_not_a_database(tmp_path):
 
     with pytest.raises(TypeError, match="Expected type"):
         hub.extract("rows")
+
+
+def test_unknown_hub_entry_raises_record_not_found():
+    with pytest.raises(RecordNotFoundError, match="missing"):
+        build_hub().getFromDb("missing", "a")

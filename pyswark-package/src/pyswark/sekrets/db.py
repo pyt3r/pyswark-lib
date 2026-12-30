@@ -1,7 +1,5 @@
 from typing import ClassVar
 
-from pydantic import ValidationError
-
 from pyswark.core import io
 from pyswark.lib.pydantic import base as pydantic_base
 
@@ -28,8 +26,5 @@ class Db( db.Base ):
 
         if isinstance( parsed, dict ):
             name = parsed.get( 'name', name )
-            try:
-                obj = self.FALLBACK( **{ k: v for k, v in parsed.items() if k != 'name' })
-            except ValidationError:
-                pass
+            obj = self.FALLBACK( **{ k: v for k, v in parsed.items() if k != 'name' })
         return super()._to_record( obj, name )

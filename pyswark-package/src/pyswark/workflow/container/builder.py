@@ -210,9 +210,8 @@ class Frames( Simple ):
             return
         existing = set( self.getNames( ))
         for i in range( len( steps )):
-            name = f"{i}.{DEFAULT_STATE_SLOT_EXTENSION}"
-            if name not in existing:
-                self.postIo( name )
+            if str( i ) not in existing:
+                self.postIo( f"{i}.{DEFAULT_STATE_SLOT_EXTENSION}" )
 
     def asContainer( self ):
         return FramesContainer( path=self.path, ioHub=self.ioHub )

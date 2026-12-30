@@ -13,7 +13,6 @@ dependencies = [
   "numpy>=1.26",
   "pandas>=2",
   "pyarrow>=14",
-  "sqlmodel>=0.0.14",
   "sqlalchemy>=2",
   "fsspec>=2026.9.0",
   "pydrive2[fsspec]>=1.19",

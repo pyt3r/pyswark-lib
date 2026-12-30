@@ -52,16 +52,16 @@ def test_delete_from_db_resolves_alias_and_deletes():
     assert deleted is True
 
 
-def test_load_resolves_settings_alias():
+def test_load_resolves_settings_alias(tmp_path):
     hub = sekrets_hub.Hub()
     db = sekrets_db.Db()
     db.post(generic_model.Sekret(sekret="s"), name="alice")
-    hub.post(sekrets_db.Db(), name=Settings.GDRIVE2.name)
+    hub.post(tmp_path / "gdrive2.pjson", name=Settings.GDRIVE2.name)
 
     hub.load(db, "gdrive2")
 
-    assert "gdrive2" not in hub.names()
-    assert Settings.GDRIVE2.name in hub.names()
+    assert hub.names() == [Settings.GDRIVE2.name]
+    assert hub.extract("gdrive2").names() == ["alice"]
 
 
 def test_post_put_and_merge_to_db_resolve_alias():

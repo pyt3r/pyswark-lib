@@ -68,9 +68,8 @@ def _write_pjson(data, fp, **options):
     from pyswark.core.models import db
     from pyswark.lib.pydantic.ser_des import toDict
 
-    if isinstance(data, db.Db) and data.catalogPath is not None:
-        data = data.to_memory()
-    json.dump(toDict(data), fp, **options)
+    envelope = data._envelope() if isinstance(data, db.Db) else toDict(data)
+    json.dump(envelope, fp, **options)
 
 
 def _read_yaml_docs(fp):

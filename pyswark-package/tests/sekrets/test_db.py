@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 from pyswark.sekrets import api
 from pyswark.sekrets.models import generic
 
@@ -60,7 +61,7 @@ def test_post_unparseable_string_is_rejected():
 def test_post_dict_missing_sekret_field_is_rejected():
     db = api.Db()
 
-    with pytest.raises(TypeError, match="cannot store"):
+    with pytest.raises(ValidationError, match="sekret"):
         db.post({"nope": 1}, name="nope")
 
     assert db.names() == []

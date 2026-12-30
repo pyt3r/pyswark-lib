@@ -28,18 +28,6 @@ def test_info_from_dict_keeps_the_name():
     assert obj.name == "config_settings"
 
 
-def test_info_sqlmodel_round_trip_preserves_the_name():
-    original = info.Info(name="db_record")
-
-    sql_model = original.asSQLModel()
-    restored = sql_model.asModel()
-
-    assert isinstance(sql_model, info.InfoSQLModel)
-    assert sql_model.name == "db_record"
-    assert isinstance(restored, info.Info)
-    assert restored.name == original.name
-
-
 def test_info_clone_replaces_the_name():
     original = info.Info(name="db_record")
 
@@ -82,7 +70,6 @@ def test_info_timestamps_survive_round_trips():
     original = info.Info(name="x")
 
     assert info.Info.fromJson(original.toJson()) == original
-    assert original.asSQLModel().asModel() == original
 
 
 def test_info_rejects_an_invalid_timestamp():

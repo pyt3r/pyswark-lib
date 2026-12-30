@@ -95,7 +95,7 @@ def test_failed_write_removes_the_partial_catalog(tmp_path, monkeypatch):
 
     def fail_after_copy(self):
         store = original_post_all(self)
-        store.insert = fail
+        store.copy_to = fail
         return store
 
     monkeypatch.setattr(gluedb.Db, "_storage", fail_after_copy)
@@ -117,7 +117,7 @@ def test_failed_overwrite_does_not_replace_existing_records(tmp_path, monkeypatc
 
     def fail_after_copy(self):
         store = original_post_all(self)
-        store.insert = fail
+        store.copy_to = fail
         return store
 
     monkeypatch.setattr(gluedb.Db, "_storage", fail_after_copy)
@@ -194,3 +194,26 @@ def test_read_missing_catalog_raises_without_creating_it(tmp_path):
         io.read(uri)
 
     assert not uri.exists()
+
+
+def test_read_opens_a_json_gluedb_file():
+    with io.read("pyswark://data/sma-example.gluedb") as loaded:
+        assert type(loaded) is gluedb.Db
+        assert loaded.extract("kwargs") == {"window": 60}
+
+
+def test_overwrite_keeps_a_json_gluedb_file_as_json(tmp_path):
+    path = tmp_path / "catalog.gluedb"
+    io.write(_catalog_with("one", {"a": 1}), path, format="pjson")
+
+    io.write(_catalog_with("two", {"b": 2}), path, overwrite=True)
+
+    assert io.read(path, format="pjson").names() == ["two"]
+
+
+def test_read_rejects_a_broken_json_gluedb_file(tmp_path):
+    path = tmp_path / "broken.gluedb"
+    path.write_text("{oops")
+
+    with pytest.raises(InvalidCatalogError, match="broken.gluedb"):
+        io.read(path)

@@ -1,8 +1,7 @@
 import json
-from typing import ClassVar, Optional
+from typing import ClassVar
 
 from pydantic import field_validator, model_validator
-from sqlmodel import SQLModel, Field, Relationship
 
 from pyswark.lib.pydantic import base
 from pyswark.lib.pydantic.ser_des import fromDict
@@ -56,34 +55,3 @@ class Body( base.BaseModel, mixin.TypeCheck ):
         if self.version is not None and 'version' not in payload[ 'contents' ]:
             payload[ 'contents' ][ 'version' ] = self.version
         return fromDict( payload )
-
-    def asSQLModel( self ):
-        return BodySQLModel(
-            model    = self.model,
-            contents = self.contents,
-            version  = self.version,
-        )
-
-
-class BodySQLModel( SQLModel, table=True ):
-    """
-    Record body - SQLModel version of pyswark.core.models.body.Body
-
-    Stores the model class path and serialized contents.
-    Optional ``version`` mirrors ``contents.version`` when present.
-    """
-    id       : Optional[ int ] = Field( default=None, primary_key=True )
-    model    : str
-    contents : str
-    version  : int | None = Field( default=None )
-
-    record : Optional[ "pyswark.core.models.record.RecordSQLModel" ] = Relationship( back_populates="body" )
-
-    def asModel( self ):
-        if self.model is None:
-            raise ValueError( f"catalog body id={self.id!r} has no model URI" )
-        return Body(
-            model    = self.model,
-            contents = self.contents,
-            version  = self.version,
-        )

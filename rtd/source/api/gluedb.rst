@@ -20,6 +20,10 @@ GlueDb Class
    :undoc-members:
    :show-inheritance:
 
+Looking up an unknown name raises ``RecordNotFoundError``, a ``KeyError``.
+``load`` writes to a record's data source and raises ``TypeError`` for an
+inline record. A ``name`` key in an ``IoModel`` dict names the record.
+
 GlueHub Class
 -------------
 
@@ -38,8 +42,8 @@ Connecting to an Existing GlueDb
 
    from pyswark.core import io
 
-   # Connect to a .gluedb file
-   db = io.read('file:./sma-example.pjson')
+   # Connect to a .gluedb file, which may hold SQLite or JSON
+   db = io.read('pyswark://data/sma-example.gluedb')
 
    # View available records
    print(db.names())  # ['JPM', 'BAC', 'kwargs']

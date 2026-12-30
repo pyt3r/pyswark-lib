@@ -169,10 +169,12 @@ def test_frames_ensure_frame_slots_adds_missing_indices(tmp_path):
     )
     frames = builder.Frames(path=tmp_path / "frames.gluedbc")
     frames.postIo("0.pjson")
+    before = frames.ioHub.get("0")
 
     frames.ensureFrameSlots(workflow_model)
 
     assert sorted(frames.getNames()) == ["0", "1"]
+    assert frames.ioHub.get("0") == before
 
 
 def test_workflow_builder_defers_frames_to_executable(tmp_path):

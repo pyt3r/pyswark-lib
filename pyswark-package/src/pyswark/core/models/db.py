@@ -10,21 +10,20 @@ import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, ClassVar, Self
 
+import sqlalchemy as sa
 from pydantic import Field, PrivateAttr, model_validator
-from sqlalchemy import func, or_, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session, SQLModel, create_engine, select
 
 from pyswark.core import _compat
-from pyswark.core.models.body import Body, BodySQLModel
-from pyswark.core.models.info import Info, InfoSQLModel, to_utc
+from pyswark.core.models.body import Body
+from pyswark.core.models.info import Info, to_utc
 from pyswark.core.models.mixin import TypeCheck
-from pyswark.core.models.record import Record, RecordSQLModel
+from pyswark.core.models.record import Record
 from pyswark.core.models.record_filter import RecordFilter
 from pyswark.core.models.uri import Uri
 from pyswark.lib import enum
@@ -48,6 +47,13 @@ class DuplicateRecordError(CatalogError):
     """A record with this name already exists."""
 
 
+class RecordNotFoundError(CatalogError, KeyError):
+    """No record has this name."""
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""
+
+
 class InvalidCatalogError(CatalogError, ValueError):
     """The file is not a SQLite catalog."""
 
@@ -68,6 +74,10 @@ def _name(name: Name | None) -> str | None:
 
 def _naive(value: datetime) -> datetime:
     return value.replace(tzinfo=None)
+
+
+def _duplicate(name: str) -> DuplicateRecordError:
+    return DuplicateRecordError(f"a record named {name!r} already exists")
 
 
 # -- files --------------------------------------------------------------------
@@ -105,12 +115,56 @@ def _stored_class(path: Path) -> type[Db] | None:
 
 # -- storage ------------------------------------------------------------------
 
+# The table names come from the SQLModel classes that first created them.
+_metadata = sa.MetaData()
+_INFO = sa.Table(
+    "infosqlmodel", _metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("name", sa.String, nullable=False, index=True, unique=True),
+    sa.Column("date_created", sa.DateTime, nullable=False, index=True),
+    sa.Column("date_modified", sa.DateTime, nullable=False, index=True),
+)
+_BODY = sa.Table(
+    "bodysqlmodel", _metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("model", sa.String, nullable=False),
+    sa.Column("contents", sa.String, nullable=False),
+    sa.Column("version", sa.Integer),
+)
+_RECORD = sa.Table(
+    "recordsqlmodel", _metadata,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("info_id", sa.Integer, sa.ForeignKey("infosqlmodel.id")),
+    sa.Column("body_id", sa.Integer, sa.ForeignKey("bodysqlmodel.id")),
+)
+_JOINED = _RECORD.join(_INFO, _RECORD.c.info_id == _INFO.c.id).join(
+    _BODY, _RECORD.c.body_id == _BODY.c.id
+)
+_OUTER = _RECORD.outerjoin(_INFO, _RECORD.c.info_id == _INFO.c.id).outerjoin(
+    _BODY, _RECORD.c.body_id == _BODY.c.id
+)
+_COLUMNS = (
+    _RECORD.c.id, _RECORD.c.info_id, _RECORD.c.body_id,
+    _INFO.c.id, _INFO.c.name, _INFO.c.date_created, _INFO.c.date_modified,
+    _BODY.c.id, _BODY.c.model, _BODY.c.contents, _BODY.c.version,
+)
+_UPDATE_BODY = _BODY.update().where(_BODY.c.id == sa.bindparam("key")).values(
+    model=sa.bindparam("model"),
+    contents=sa.bindparam("contents"),
+    version=sa.bindparam("version"),
+)
+_UPDATE_INFO = _INFO.update().where(_INFO.c.id == sa.bindparam("key")).values(
+    date_modified=sa.bindparam("date_modified")
+)
+_LOCK_FOR_WRITE = sa.text("UPDATE recordsqlmodel SET id = id WHERE 0")
+_CHUNK = 500  # keeps IN (...) lists under SQLite's variable limit
+
 _ORDER = {
-    "id": RecordSQLModel.id,
-    "name": InfoSQLModel.name,
-    "model": BodySQLModel.model,
-    "created": InfoSQLModel.date_created,
-    "modified": InfoSQLModel.date_modified,
+    "id": _RECORD.c.id,
+    "name": _INFO.c.name,
+    "model": _BODY.c.model,
+    "created": _INFO.c.date_created,
+    "modified": _INFO.c.date_modified,
 }
 
 
@@ -119,21 +173,21 @@ def _escape(value: str) -> str:
 
 
 def _like(pattern: str):
-    return InfoSQLModel.name.like(pattern, escape="\\")
+    return _INFO.c.name.like(pattern, escape="\\")
 
 
 def _group(group: str):
-    return or_(InfoSQLModel.name == group, _like(f"{_escape(group)}-%"))
+    return sa.or_(_INFO.c.name == group, _like(f"{_escape(group)}-%"))
 
 
 def _conditions(where: RecordFilter) -> list:
-    created, modified = InfoSQLModel.date_created, InfoSQLModel.date_modified
+    created, modified = _INFO.c.date_created, _INFO.c.date_modified
     build = {
-        "name": lambda v: InfoSQLModel.name == v,
+        "name": lambda v: _INFO.c.name == v,
         "name_prefix": lambda v: _like(f"{_escape(v)}%"),
         "name_contains": lambda v: _like(f"%{_escape(v)}%"),
         "group": _group,
-        "model": lambda v: BodySQLModel.model == v,
+        "model": lambda v: _BODY.c.model == v,
         "created_after": lambda v: created >= _naive(v),
         "created_before": lambda v: created < _naive(v),
         "modified_after": lambda v: modified >= _naive(v),
@@ -142,129 +196,218 @@ def _conditions(where: RecordFilter) -> list:
     return [build[key](value) for key, value in where if value is not None]
 
 
-def _joined(statement):
-    return (
-        statement.select_from(RecordSQLModel)
-        .join(InfoSQLModel, RecordSQLModel.info_id == InfoSQLModel.id)
-        .join(BodySQLModel, RecordSQLModel.body_id == BodySQLModel.id)
+def _rows(source=_JOINED):
+    return sa.select(*_COLUMNS).select_from(source)
+
+
+_GET = _rows().where(_INFO.c.name == sa.bindparam("key"))
+_CONTAINS = sa.select(_INFO.c.id).where(_INFO.c.name == sa.bindparam("key"))
+
+
+def _to_record(row) -> Record:
+    rid, info_id, body_id, found_info, name, created, modified, found_body, model, contents, version = row
+    if found_info is None:
+        raise ValueError(f"catalog record id={rid!r} is missing info (info_id={info_id!r})")
+    if found_body is None:
+        raise ValueError(f"catalog record id={rid!r} is missing body (body_id={body_id!r})")
+    if model is None:
+        raise ValueError(f"catalog body id={body_id!r} has no model URI")
+    return Record(
+        id=rid,
+        info=Info(name=name, date_created=created, date_modified=modified),
+        body=Body(model=model, contents=contents, version=version),
     )
 
 
-def _rows():
-    return select(RecordSQLModel).options(
-        selectinload(RecordSQLModel.info), selectinload(RecordSQLModel.body)
-    )
+def _body_values(body: Body) -> dict[str, Any]:
+    return {"model": body.model, "contents": body.contents, "version": body.version}
 
 
-def _find(session: Session, name: str) -> RecordSQLModel | None:
-    return session.exec(_joined(_rows()).where(InfoSQLModel.name == name)).first()
+def _with_id(record: Record, rid: int) -> Record:
+    return record.model_copy(update={"id": rid})
+
+
+def _next_id(conn: sa.Connection, table: sa.Table) -> int:
+    return (conn.execute(sa.select(sa.func.max(table.c.id))).scalar() or 0) + 1
+
+
+def _lookup(conn: sa.Connection, names: Iterable[str]) -> dict[str, Any]:
+    """Return the stored rows for *names*, keyed by name."""
+    names = list(dict.fromkeys(names))
+    found: dict[str, Any] = {}
+    for start in range(0, len(names), _CHUNK):
+        chunk = names[start:start + _CHUNK]
+        for row in conn.execute(_rows().where(_INFO.c.name.in_(chunk))):
+            found[row[4]] = row
+    return found
 
 
 class _Store:
     """Private SQLite storage behind :class:`Db`."""
 
     def __init__(self, url: str):
-        self.engine = create_engine(
+        self.engine = sa.create_engine(
             url, connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
-        SQLModel.metadata.create_all(self.engine)
-        if ":memory:" not in url:
+        _metadata.create_all(self.engine)
+        self._shared = ":memory:" not in url
+        if self._shared:
             with self.engine.connect() as conn:
-                conn.execute(text("PRAGMA journal_mode=WAL"))
-                conn.execute(text("PRAGMA busy_timeout=5000"))
+                conn.execute(sa.text("PRAGMA journal_mode=WAL"))
+                conn.execute(sa.text("PRAGMA busy_timeout=5000"))
                 conn.commit()
-        # StaticPool shares one connection, so threads must take turns.
+        # One connection serves every call, so threads must take turns.
         self._lock = threading.RLock()
-        self._session: Session | None = None
+        self._open = self.engine.connect()
+        self._conn: sa.Connection | None = None
 
     def close(self) -> None:
+        self._open.close()
         self.engine.dispose(close=True)
 
     @contextmanager
-    def transaction(self, commit: bool = True) -> Iterator[Session]:
+    def transaction(self, commit: bool = True) -> Iterator[sa.Connection]:
         with self._lock:
-            if self._session is not None:
-                yield self._session
+            if self._conn is not None:
+                yield self._conn
                 return
-            with Session(self.engine) as session:
-                self._session = session
-                try:
-                    yield session
-                    if commit:
-                        session.commit()
-                except BaseException:
-                    session.rollback()
-                    raise
-                finally:
-                    self._session = None
+            conn = self._conn = self._open
+            try:
+                yield conn
+                if commit:
+                    conn.commit()
+                else:
+                    conn.rollback()
+            except BaseException:
+                conn.rollback()
+                raise
+            finally:
+                self._conn = None
+
+    def _reserve(self, conn: sa.Connection) -> None:
+        # Other processes may write to a file, so lock before choosing ids.
+        if self._shared:
+            conn.execute(_LOCK_FOR_WRITE)
+
+    def _insert(self, conn: sa.Connection, records: Sequence[Record]) -> list[Record]:
+        if not records:
+            return []
+        first_info = _next_id(conn, _INFO)
+        first_body = _next_id(conn, _BODY)
+        first_record = _next_id(conn, _RECORD)
+        infos, bodies, links = [], [], []
+        for offset, record in enumerate(records):
+            info = record.info
+            infos.append({
+                "id": first_info + offset,
+                "name": info.name,
+                "date_created": _naive(info.date_created),
+                "date_modified": _naive(info.date_modified),
+            })
+            bodies.append({"id": first_body + offset, **_body_values(record.body)})
+            links.append({
+                "id": first_record + offset,
+                "info_id": first_info + offset,
+                "body_id": first_body + offset,
+            })
+        try:
+            conn.execute(_INFO.insert(), infos)
+        except IntegrityError as exc:
+            raise self._find_duplicate(conn, [r.info.name for r in records]) from exc
+        conn.execute(_BODY.insert(), bodies)
+        conn.execute(_RECORD.insert(), links)
+        return [_with_id(record, first_record + i) for i, record in enumerate(records)]
+
+    @staticmethod
+    def _find_duplicate(conn: sa.Connection, names: list[str]) -> DuplicateRecordError:
+        # SQLite undoes only the failed statement, so the earlier rows remain.
+        taken = set(_lookup(conn, names))
+        for name in names:
+            if name in taken:
+                return _duplicate(name)
+            taken.add(name)
+        return _duplicate(names[0])
 
     def insert(self, records: Sequence[Record]) -> list[Record]:
-        with self.transaction() as session:
-            rows = []
-            for record in records:
-                row = record.asSQLModel()
-                session.add(row)
-                try:
-                    session.flush()
-                except IntegrityError as exc:
-                    raise DuplicateRecordError(
-                        f"a record named {record.info.name!r} already exists"
-                    ) from exc
-                rows.append(row)
-            return [row.asModel() for row in rows]
+        with self.transaction() as conn:
+            self._reserve(conn)
+            return self._insert(conn, records)
 
     def upsert(self, records: Sequence[Record]) -> list[Record]:
-        with self.transaction() as session:
-            rows = []
+        with self.transaction() as conn:
+            self._reserve(conn)
+            existing = _lookup(conn, (r.info.name for r in records))
+            new: dict[str, Record] = {}
             for record in records:
-                row = _find(session, record.info.name)
-                if row is None:
-                    row = record.asSQLModel()
-                    session.add(row)
-                else:
-                    row.body.model = record.body.model
-                    row.body.contents = record.body.contents
-                    row.body.version = record.body.version
-                    now = _naive(datetime.now(timezone.utc))
-                    previous = row.info.date_modified
-                    if previous is not None and now <= previous:
-                        now = previous + timedelta(microseconds=1)
-                    row.info.date_modified = now
-                session.flush()
-                rows.append(row)
-            return [row.asModel() for row in rows]
+                name = record.info.name
+                if name not in existing and name not in new:
+                    new[name] = record
+            current = {r.info.name: r for r in self._insert(conn, list(new.values()))}
+            keys = {}
+            if len(new) + len(existing) < len(records):
+                keys = {n: (row[1], row[2]) for n, row in _lookup(conn, new).items()}
+            for name, row in existing.items():
+                current[name] = _to_record(row)
+                keys[name] = (row[1], row[2])
+
+            changed: dict[str, Record] = {}
+            for record in records:
+                name = record.info.name
+                if new.get(name) is record:
+                    del new[name]
+                    continue
+                before = current[name]
+                now = datetime.now(timezone.utc)
+                if now <= before.info.date_modified:
+                    now = before.info.date_modified + timedelta(microseconds=1)
+                info = before.info.model_copy(update={"date_modified": now})
+                current[name] = changed[name] = Record.model_construct(
+                    id=before.id, info=info, body=record.body
+                )
+            if changed:
+                conn.execute(_UPDATE_BODY, [
+                    {"key": keys[n][1], **_body_values(r.body)} for n, r in changed.items()
+                ])
+                conn.execute(_UPDATE_INFO, [
+                    {"key": keys[n][0], "date_modified": _naive(r.info.date_modified)}
+                    for n, r in changed.items()
+                ])
+            return [current[r.info.name] for r in records]
 
     def get(self, name: str) -> Record | None:
-        with self.transaction(commit=False) as session:
-            row = _find(session, name)
-            return row.asModel() if row is not None else None
+        with self.transaction(commit=False) as conn:
+            row = conn.execute(_GET, {"key": name}).first()
+        return _to_record(row) if row is not None else None
 
     def contains(self, name: str) -> bool:
-        with self.transaction(commit=False) as session:
-            found = session.exec(select(InfoSQLModel.id).where(InfoSQLModel.name == name))
+        with self.transaction(commit=False) as conn:
+            found = conn.execute(_CONTAINS, {"key": name})
             return found.first() is not None
 
     def delete(self, name: str) -> bool:
-        with self.transaction() as session:
-            row = _find(session, name)
+        with self.transaction() as conn:
+            row = conn.execute(
+                sa.select(_RECORD.c.id, _RECORD.c.info_id, _RECORD.c.body_id)
+                .select_from(_JOINED).where(_INFO.c.name == name)
+            ).first()
             if row is None:
                 return False
-            session.delete(row.info)
-            session.delete(row.body)
-            session.delete(row)
-            session.flush()
+            conn.execute(_RECORD.delete().where(_RECORD.c.id == row[0]))
+            conn.execute(_INFO.delete().where(_INFO.c.id == row[1]))
+            conn.execute(_BODY.delete().where(_BODY.c.id == row[2]))
             return True
 
     def all(self) -> list[Record]:
-        with self.transaction(commit=False) as session:
-            return [row.asModel() for row in session.exec(_rows().order_by(RecordSQLModel.id))]
+        with self.transaction(commit=False) as conn:
+            rows = conn.execute(_rows(_OUTER).order_by(_RECORD.c.id)).all()
+        return [_to_record(row) for row in rows]
 
     def names(self, group: str | None) -> list[str]:
-        statement = _joined(select(InfoSQLModel.name)).order_by(RecordSQLModel.id)
+        statement = sa.select(_INFO.c.name).select_from(_JOINED).order_by(_RECORD.c.id)
         if group is not None:
             statement = statement.where(_group(group))
-        with self.transaction(commit=False) as session:
-            return list(session.exec(statement))
+        with self.transaction(commit=False) as conn:
+            return list(conn.execute(statement).scalars())
 
     def query(self, where: RecordFilter, order_by: str, offset: int, limit: int | None) -> Page:
         key = order_by.removeprefix("-")
@@ -275,34 +418,50 @@ class _Store:
         direction = "desc" if order_by.startswith("-") else "asc"
         conditions = _conditions(where)
         statement = (
-            _joined(_rows())
+            _rows()
             .where(*conditions)
-            .order_by(getattr(_ORDER[key], direction)(), getattr(RecordSQLModel.id, direction)())
+            .order_by(getattr(_ORDER[key], direction)(), getattr(_RECORD.c.id, direction)())
             .offset(offset)
             .limit(limit)
         )
-        with self.transaction(commit=False) as session:
-            total = session.exec(_joined(select(func.count())).where(*conditions)).one()
-            return Page((row.asModel() for row in session.exec(statement)), total)
+        count = sa.select(sa.func.count()).select_from(_JOINED).where(*conditions)
+        with self.transaction(commit=False) as conn:
+            total = conn.execute(count).scalar_one()
+            rows = conn.execute(statement).all()
+        return Page((_to_record(row) for row in rows), total)
 
     def set_class(self, model_uri: str) -> None:
-        with self.transaction() as session:
-            conn = session.connection()
-            conn.execute(text(
+        with self.transaction() as conn:
+            conn.execute(sa.text(
                 f"CREATE TABLE IF NOT EXISTS {_META_TABLE} "
                 "(id INTEGER PRIMARY KEY, model_uri TEXT NOT NULL)"
             ))
             conn.execute(
-                text(f"INSERT OR REPLACE INTO {_META_TABLE} (id, model_uri) VALUES (1, :uri)"),
+                sa.text(f"INSERT OR REPLACE INTO {_META_TABLE} (id, model_uri) VALUES (1, :uri)"),
                 {"uri": model_uri},
             )
 
+    def copy_to(self, other: _Store) -> None:
+        """Copy every row into the empty store *other*."""
+        with self._lock, other._lock:
+            if self._conn is not None:
+                # SQLite cannot back up a connection inside a write transaction.
+                other.insert(self.all())
+                return
+            source = self._open.connection.dbapi_connection
+            source.backup(other._open.connection.dbapi_connection)
+
     def checkpoint(self) -> None:
-        with self.engine.connect() as conn:
-            conn.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+        with self.transaction() as conn:
+            conn.execute(sa.text("PRAGMA wal_checkpoint(TRUNCATE)"))
 
 
 # -- catalog ------------------------------------------------------------------
+
+@lru_cache(maxsize=4096)
+def _is_allowed(model: type, allowed: tuple[type, ...]) -> bool:
+    return issubclass(model, allowed)
+
 
 def _load_record(item: Any) -> Record:
     if isinstance(item, Record):
@@ -376,18 +535,18 @@ class Db(base.BaseModel):
             self._storage().set_class(model_uri)
             return
 
+        path.parent.mkdir(parents=True, exist_ok=True)
         staging = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-        copy = type(self).open(staging)
+        store = _Store(f"sqlite:///{staging}")
         try:
-            store = copy._storage()
-            store.insert(self.records)
+            self._storage().copy_to(store)
             store.set_class(model_uri)
             store.checkpoint()
-            copy.close()
+            store.close()
             _remove_files(path, _SIDECARS)
             staging.replace(path)
         finally:
-            copy.close()
+            store.close()
             _remove_files(staging)
 
     def close(self) -> None:
@@ -429,7 +588,7 @@ class Db(base.BaseModel):
     def _checked(self, record: Record) -> Record:
         if self.allowed_models:
             model = TypeCheck.importType(record.body.model)
-            if not issubclass(model, tuple(self.allowed_models)):
+            if not _is_allowed(model, tuple(self.allowed_models)):
                 raise ValueError(f"type={model} is not an allowed subclass: {self.allowed_models}")
         return record
 
@@ -528,8 +687,18 @@ class Db(base.BaseModel):
     def to_memory(self) -> Self:
         """Return an in-memory copy, which serializes its records inline."""
         copy = type(self)()
-        copy._storage().insert(self.records)
+        if self._store is not None or self.catalogPath is not None or self.engine_url:
+            self._storage().copy_to(copy._storage())
         return copy
+
+    def _envelope(self) -> dict[str, Any]:
+        """Serialize this catalog with its records inline, even for a file."""
+        data = base.BaseModel.model_dump(self, mode="json")
+        data["catalogPath"] = None
+        data["engine_url"] = ""
+        if rows := self.records:
+            data["records"] = [ser_des.toDict(rec) for rec in rows]
+        return {"model": type(self).getModelUri(), "contents": data}
 
     def model_dump(self, *args, **kwargs):
         """Include the records of an in-memory catalog."""

@@ -3,7 +3,7 @@ import pytest
 from pyswark.core import io
 from pyswark.core.models import collection, primitive, wrap
 from pyswark.core.models.db import DuplicateRecordError
-from pyswark.gluedb.db import Base, Db
+from pyswark.gluedb.db import Base, Db, RecordNotFoundError
 from pyswark.gluedb.models.iomodel import IoModel
 from pyswark.lib.pydantic import ser_des
 
@@ -328,3 +328,30 @@ def test_delete_allows_reposting_the_same_name():
     db.post(primitive.String("updated"), name="value")
 
     assert db.get("value").body.extract().extract() == "updated"
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda db: db.extract("missing"),
+        lambda db: db.acquire("missing"),
+        lambda db: db.load(1, "missing"),
+    ],
+    ids=["extract", "acquire", "load"],
+)
+def test_unknown_name_raises_record_not_found(call):
+    with pytest.raises(RecordNotFoundError, match="missing"):
+        call(Db())
+
+
+def test_load_rejects_an_inline_record():
+    with pytest.raises(TypeError, match="inline"):
+        build_db_1().load({"a": 2}, "a")
+
+
+def test_post_takes_the_name_from_an_iomodel_dict():
+    db = Db()
+
+    db.post({"name": "prices", "uri": "prices.csv"})
+
+    assert db.acquire("prices").uri == "prices.csv"

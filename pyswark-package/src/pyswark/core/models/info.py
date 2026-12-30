@@ -1,10 +1,6 @@
 from datetime import datetime, timezone
-from typing import Optional
 
 from pydantic import Field, field_validator
-import sqlalchemy
-from sqlmodel import SQLModel, Relationship
-import sqlmodel
 
 from pyswark.lib.pydantic import base
 
@@ -65,36 +61,3 @@ class Info( base.BaseModel ):
     @field_validator( 'date_created', 'date_modified', mode='before' )
     def _date( cls, date ):
         return to_utc( date ) if date else _now()
-
-    def asSQLModel( self ):
-        """Convert to SQLModel, which stores naive UTC values."""
-        return InfoSQLModel(
-            name          = self.name,
-            date_created  = self.date_created.replace( tzinfo=None ),
-            date_modified = self.date_modified.replace( tzinfo=None ),
-        )
-
-
-class InfoSQLModel( SQLModel, table=True ):
-    """
-    Record metadata - SQLModel version of pyswark.core.models.info.Info
-    
-    Stores identifying information about a record.
-    """
-
-    id            : Optional[ int ] = sqlmodel.Field( default=None, primary_key=True )
-    name          : str           = sqlmodel.Field( index=True, unique=True )  # Indexed for fast lookups
-    # SQLModel maps a plain datetime to UTCDateTime, which rejects the naive
-    # values this model has always stored. Keep the column naive.
-    date_created  : datetime      = sqlmodel.Field( default=None, index=True, sa_type=sqlalchemy.DateTime() )
-    date_modified : datetime      = sqlmodel.Field( default=None, index=True, sa_type=sqlalchemy.DateTime() )
-
-    # Relationship back to Record (fully qualified path for cross-module resolution)
-    record : Optional[ "pyswark.core.models.record.RecordSQLModel" ] = Relationship( back_populates="info" )
-
-    def asModel( self ):
-        return Info(
-            name          = self.name,
-            date_created  = self.date_created,
-            date_modified = self.date_modified,
-        )

@@ -65,20 +65,5 @@ def test_body_from_explicit_model_path_and_contents():
     assert extracted.b == "explicit"
 
 
-def test_body_sqlmodel_round_trip_preserves_the_inner_model():
-    original = body.Body(model=SampleModel(a=99, b="database"))
-
-    sql_model = original.asSQLModel()
-    restored = sql_model.asModel()
-    extracted = restored.extract()
-
-    assert isinstance(sql_model, body.BodySQLModel)
-    assert sql_model.model == original.model
-    assert sql_model.contents == original.contents
-    assert isinstance(extracted, SampleModel)
-    assert extracted.a == 99
-    assert extracted.b == "database"
-
-
 def test_body_base_is_the_model_class():
     assert body.Body.Base is base.BaseModel

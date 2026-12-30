@@ -8,11 +8,19 @@ from pyswark.lib.pydantic import base
 
 from pyswark.gluedb.models import iomodel
 
+RecordNotFoundError = db.RecordNotFoundError
+
 
 class Base( db.Db ):
 
+    def _require( self, name ):
+        record = self.get( name )
+        if record is None:
+            raise RecordNotFoundError( f"no record named {db._name( name )!r}" )
+        return record
+
     def acquire( self, name ):
-        return self.get( name ).to_model()
+        return self._require( name ).to_model()
 
     def extract( self, name ):
         return self.acquire( name ).extract()
@@ -69,7 +77,7 @@ class Db( Base ):
 
         if isinstance( parsed, dict ):
             name = parsed.get( 'name', name )
-            obj  = self.IOMODEL( **parsed )
+            obj  = self.IOMODEL( **{ k: v for k, v in parsed.items() if k != 'name' })
         elif isinstance( parsed, ( list, tuple )):
             obj = self.IOMODEL.fromArgs( *parsed )
         return super()._to_record( obj, name )
@@ -97,7 +105,7 @@ class Db( Base ):
         >>> db.post('file:./prices.csv', name='prices')
         >>> prices_df = db.extract('prices')
         """
-        record = self.get( name )
+        record = self._require( name )
         model  = self._handle( record, self.IOMODEL.extract )
 
         if extractor.is_extractor( model ):
@@ -106,15 +114,21 @@ class Db( Base ):
         return model
 
     def load( self, data, name ):
-        record = self.get( name )
-        return self._handle( record, self.IOMODEL.load, data )
+        """Write *data* to the data source of record *name*.
+
+        Raises ``TypeError`` when the record holds inline data.
+        """
+        model = self.acquire( name )
+        if not isinstance( model, self.IOMODEL ):
+            raise TypeError( f"record {db._name( name )!r} holds inline data; use put() to change it" )
+        return model.load( data )
 
     def acquireExtract( self, name ):
-        record = self.get( name )
+        record = self._require( name )
         return self._handle( record, self.IOMODEL.acquireExtract )
 
     def acquireLoad( self, name ):
-        record = self.get( name )
+        record = self._require( name )
         return self._handle( record, self.IOMODEL.acquireLoad )
 
     def _handle( self, record, method, *args, **kwargs ):

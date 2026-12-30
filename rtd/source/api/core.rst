@@ -251,12 +251,13 @@ Database Models
 
 ``put`` updates an existing record in place, keeping its ``id`` and
 ``date_created``. Posting a duplicate name raises ``DuplicateRecordError``.
+``post_many`` and ``put_many`` write their records in one batch.
 Subclasses set ``allowed_models`` to restrict what they store and override
 ``_to_record`` to accept other inputs. Older method names such as
 ``getNames`` and ``openCatalog`` still work with a deprecation warning.
 
 .. automodule:: pyswark.core.models.db
-   :members: Db, Page, CatalogError, DuplicateRecordError, InvalidCatalogError
+   :members: Db, Page, CatalogError, DuplicateRecordError, RecordNotFoundError, InvalidCatalogError
    :exclude-members: getByName, deleteByName, getNames, dispose, materializeInMemory, openCatalog, connect, getAll, postAll, getNameList, latestNameInGroup
    :undoc-members:
 
