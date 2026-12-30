@@ -1,24 +1,18 @@
-import unittest
-import os
+from pathlib import Path
+
 import pyswark
-from pyswark.infra.init import dumpPackageData
 from pyswark.infra.init import get_version
-from pyswark.util.log import logger
 
 
-class TestCase(unittest.TestCase):
+def test_dump_package_data_lists_files_that_exist():
+    base = Path(pyswark.__file__).parent
 
-    def test_package_data(self):
-        package = pyswark
-        package_data = dumpPackageData(package.__file__)
-        basedir = os.path.dirname(package.__file__)
-        for fn in package_data[package.__name__]:
-            if '*' not in fn:
-                filepath = os.path.join(basedir, fn)
-                logger.debug(filepath)
-                assert os.path.exists(filepath)
-            else:
-                logger.debug(fn)
+    package_data = pyswark.dumpPackageData()
 
-    def test_get_version(self):
-        assert pyswark.__version__ == get_version(pyswark.__file__)
+    listed = [name for name in package_data["pyswark"] if "*" not in name]
+    assert listed
+    assert [name for name in listed if not (base / name).exists()] == []
+
+
+def test_get_version_matches_the_package_version():
+    assert get_version(pyswark.__file__) == pyswark.__version__

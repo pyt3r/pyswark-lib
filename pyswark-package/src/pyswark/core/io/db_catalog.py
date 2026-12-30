@@ -9,6 +9,7 @@ from pyswark.core.models import db as core_db
 
 
 _META_TABLE = "_pyswark_catalog_meta"
+_CATALOG_SIDECARS = ( "", "-wal", "-shm", "-journal" )
 
 
 def set_catalog_meta( catalog: core_db.Db, model_uri: str ) -> None:
@@ -61,6 +62,24 @@ def resolve_catalog_class( path: Path ) -> type[ core_db.Db ]:
     return gluedb_db.Db
 
 
+def _catalog_paths( path: Path ) -> list[ Path ]:
+    return [ Path( f"{ path }{ suffix }" ) for suffix in _CATALOG_SIDECARS ]
+
+
+def _remove_catalog_files( path: Path ) -> None:
+    for candidate in _catalog_paths( path ):
+        if candidate.exists():
+            candidate.unlink()
+
+
+def _replace_catalog( src: Path, dest: Path ) -> None:
+    for sidecar in _catalog_paths( dest )[ 1: ]:
+        if sidecar.exists():
+            sidecar.unlink()
+    src.replace( dest )
+    _remove_catalog_files( src )
+
+
 class DbCatalog( base.AbstractDataHandler ):
     """Read/write GlueDb catalogs stored as SQLite ``.db`` files."""
 
@@ -68,10 +87,10 @@ class DbCatalog( base.AbstractDataHandler ):
         return self._openCatalog()
 
     def write( self, data, overwrite=False, **kwargs ):
+        if not isinstance( data, core_db.Db ):
+            raise TypeError( f"DbCatalog.write expects Db, got {type( data )}" )
         if not overwrite and self.exists():
             raise base.CannotOverwrite( self.uri.inputs.uri )
-        if overwrite and self.exists():
-            self.rm()
         self._writeCatalog( data )
 
     def _read( self, fp, **kwargs ):
@@ -106,10 +125,19 @@ class DbCatalog( base.AbstractDataHandler ):
             set_catalog_meta( data, type( data ).getModelUri() )
             return
 
-        catalog = type( data ).openCatalog( path )
+        tmp = path.with_name( f"{ path.name }.tmp" )
+        _remove_catalog_files( tmp )
+        catalog = type( data ).openCatalog( tmp )
         try:
             for rec in data.records:
                 catalog.put( rec, name=rec.info.name )
             set_catalog_meta( catalog, type( data ).getModelUri() )
-        finally:
+            # Fold the write-ahead log into the main file before moving it.
+            with catalog._getSqlModel().engine.connect() as conn:
+                conn.execute( text( "PRAGMA wal_checkpoint(TRUNCATE)" ))
+        except Exception:
             catalog.dispose()
+            _remove_catalog_files( tmp )
+            raise
+        catalog.dispose()
+        _replace_catalog( tmp, path )

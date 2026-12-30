@@ -35,8 +35,6 @@ members = ["pyswark-package"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "pyswark-package/tests"]
 pythonpath = ["pyswark-package/tests"]
-# unittest classes in this tree are not all named Test*.
-python_classes = ["*"]
 addopts = "--ignore=pyswark-package/tests/integration"
 
 [tool.ruff]
@@ -49,9 +47,10 @@ select = ["E", "F", "I", "UP"]
 # The library uses spaces inside parentheses. Leave that style alone.
 ignore = ["E201", "E202"]
 
-# The existing library, tests, examples, and Sphinx config predate ruff.
-# This pass does not reformat them. New workspace files stay on the select set.
+# The existing library, live Drive tests, examples, and Sphinx config predate ruff.
+# Unit tests and workspace files stay on the select set.
 [tool.ruff.lint.per-file-ignores]
-"pyswark-package/**" = ["E402", "E501", "E722", "E731", "E741", "F401", "F403", "F541", "F811", "F821", "F841", "I", "UP"]
+"pyswark-package/src/**" = ["E402", "E501", "E722", "E731", "E741", "F401", "F403", "F541", "F811", "F821", "F841", "I", "UP"]
+"pyswark-package/tests/integration/**" = ["E402", "E501", "E722", "E731", "E741", "F401", "F403", "F541", "F811", "F821", "F841", "I", "UP"]
 "examples/**" = ["E402", "E501", "I", "UP"]
 "rtd/**" = ["E501", "I", "UP"]

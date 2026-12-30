@@ -1,8 +1,5 @@
-import unittest
-
 from pyswark.examples.gluedb import sma
 
 
-class TestGluedbSma( unittest.TestCase ):
-    def test_smoke_test( self ):
-        sma.main()
+def test_sma_example_runs():
+    sma.main()

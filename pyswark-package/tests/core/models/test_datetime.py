@@ -1,190 +1,252 @@
 import datetime
-import unittest
 
 import numpy as np
-
+import pytest
 from pyswark.core.models.datetime import Datetime, DatetimeList
 from pyswark.lib.pydantic import ser_des
 
 
-class DatetimeTestCase( unittest.TestCase ):
+def test_utc_suffix_sets_tzname_and_leaves_dtype_unset():
+    model = Datetime("Wednesday, 08-Jan-25 12:30:00 UTC")
 
-    def test_inputs_with_implicit_UTC_tzname( self ):
-        model = Datetime( "Wednesday, 08-Jan-25 12:30:00 UTC" )
-        self.assertEqual( model.data, '2025-01-08T12:30:00' )
-        self.assertEqual( model.tzname, 'UTC' )
-        self.assertIsNone( model.dtype )
-
-    def test_model_with_implicit_UTC_tzname_and_explicit_dtype( self ):
-        model = Datetime( data="Wednesday, 08-Jan-25 12:30:00 UTC", dtype='M' )
-        self.assertEqual( model.data, '2025-01' )
-        self.assertEqual( model.tzname, 'UTC' )
-        self.assertEqual( model.dtype, 'datetime64[M]' )
-
-    def test_model_with_implicit_EST_tzname( self ):
-        model = Datetime( "Wednesday, 08-Jan-25 12:30:00 EST", 'm' )
-        self.assertEqual( model.data, '2025-01-08T12:30' )
-        self.assertEqual( model.tzname, 'EST' )
-        self.assertEqual( model.dtype, 'datetime64[m]' )
-
-    def test_model_with_implicit_EST_tzname_and_explicit_UTC( self ):
-        with self.assertRaises( ValueError ):
-            Datetime( data="Wednesday, 08-Jan-25 12:30:00 EST", tzname="UTC" )
-
-    def test_model_with_explicit_tzname( self ):
-        model = Datetime( data="Wednesday, 08-Jan-25 12:30:00", dtype='D', tzname='EST' )
-        self.assertEqual( model.data, '2025-01-08' )
-        self.assertEqual( model.tzname, 'EST' )
-        self.assertEqual( model.dtype, 'datetime64[D]' )
-
-    def test_from_data( self ):
-        model = Datetime( data=2025 )
-        self.assertIsInstance( model.dt, np.datetime64 )
-
-    def test_from_datetime64( self ):
-        data  = np.datetime64( '2025-01' )
-        model = Datetime( data=data )
-        self.assertEqual( model.dt, data )
-
-    def test_from_datetime( self ):
-        data  = datetime.datetime( 2025, 1, 1 )
-        model = Datetime( data=data )
-        self.assertEqual( model.dt, data )
-
-    def test_toTimezone( self ):
-        model = Datetime( data="Wednesday, 08-Jan-25 12:30:00 UTC" )
-        self.assertEqual( str( model.dt ), '2025-01-08T12:30:00' )
-
-        modelEST = model.toTimezone( "EST" )
-        self.assertEqual( str( modelEST.dt ), '2025-01-08T08:30:00' )
-
-        modelPST = modelEST.toTimezone( "PST" )
-        self.assertEqual( str( modelPST.dt ), '2025-01-08T04:30:00' )
-
-    def test_mismatching_dtype( self ):
-        with self.assertRaises( ValueError ):
-            Datetime( data=2025, dtype='s' )
-
-    def test_toDtype( self ):
-        model = Datetime( data="Wednesday, 08-Jan-25 12:30:00 UTC" )
-        self.assertEqual( str( model.dt ), '2025-01-08T12:30:00' )
-
-        model2 = model.toDtype( 'm' )
-        self.assertEqual( str( model2.dt ), '2025-01-08T12:30' )
-
-        model2 = model.toDtype( 'h' )
-        self.assertEqual( str( model2.dt ), '2025-01-08T12' )
-
-        model2 = model.toDtype( np.dtype( '<M8[M]' ))
-        self.assertEqual( str( model2.dt ), '2025-01' )
-
-        model2 = model.toDtype( 'datetime64[Y]' )
-        self.assertEqual( str( model2.dt ), '2025' )
-
-    def test_ser_des( self ):
-        model = Datetime( data=2025 )
-        ser   = ser_des.toJson( model )
-        des   = ser_des.fromJson( ser )
-        self.assertEqual( model.dt, des.dt )
+    assert model.data == "2025-01-08T12:30:00"
+    assert model.tzname == "UTC"
+    assert model.dtype is None
 
 
-class DatetimesTestCase( unittest.TestCase ):
+def test_explicit_month_dtype_truncates_the_value():
+    model = Datetime(data="Wednesday, 08-Jan-25 12:30:00 UTC", dtype="M")
 
-    def test_from_base_and_timedelta( self ):
-        freq = 'Y'
-        inputs = { 
-            'base' : { 'data': 2020 },
-            'periods' : np.array([ 0, 1, 1, 2 ], dtype=f'timedelta64[{freq}]' ),
-        }
-        model = DatetimeList( inputs=inputs )
-        np.testing.assert_array_equal( model.dt, np.array([ '2020', '2021', '2021', '2022' ], dtype='datetime64[Y]' ))
-
-    def test_from_base_and_timedelta_mismatching( self ):
-        freq = 'M'
-        inputs = { 
-            'base' : 2020,
-            'periods' : np.array([ 0, 1, 1, 2 ], dtype=f'timedelta64[{freq}]' ),
-        }
-        model = DatetimeList( inputs=inputs )
-        np.testing.assert_array_equal( model.dt, np.array([ '2020' ]*4, dtype='datetime64[Y]' ))
-
-    def test_from_base_and_list_1( self ):
-        inputs = { 
-            'base' : Datetime( data=2020 ),
-            'periods' : [ 0, 1, 1, 2 ],
-        }
-        model = DatetimeList( inputs=inputs )
-        np.testing.assert_array_equal( model.dt, np.array([ '2020', '2021', '2021', '2022' ], dtype='datetime64[Y]' ))
-
-    def test_from_base_and_list_2( self ):
-        inputs = { 
-            'base' : { "data": 2020 },
-            'periods' : [ 0, 1, 1, 2 ],
-        }
-        model = DatetimeList( inputs=inputs )
-        np.testing.assert_array_equal( model.dt, np.array([ '2020', '2021', '2021', '2022' ], dtype='datetime64[Y]' ))
-
-    def test_from_base( self ):
-        inputs = { 'base' : 2020 }
-        model = DatetimeList( inputs=inputs )
-        np.testing.assert_array_equal( model.dt, np.array([ '2020' ], dtype='datetime64[Y]' ))
-        np.testing.assert_array_equal( model.deltas, np.array([ 0]))
-
-    def test_from_alist( self ):
-        inputs = [ 2020, 2021, 2022, 2022 ]
-        model = DatetimeList( inputs )
-        self.assertEqual( model.basedt, np.datetime64( '2020', 'Y' ))
-        np.testing.assert_array_equal( model.deltas, np.array([ 0, 1, 2, 2]))
-
-    def test_from_array( self ):
-        inputs = np.array([ '2025-01', '2025-02', '2025-03' ], dtype=np.datetime64 )
-        model = DatetimeList( inputs )
-        self.assertEqual( model.basedt, np.datetime64( '2025-01', 'M' ))
-        np.testing.assert_array_equal( model.deltas, np.array([ 0, 1, 2]))
+    assert model.data == "2025-01"
+    assert model.tzname == "UTC"
+    assert model.dtype == "datetime64[M]"
 
 
-    def test_ser_des( self ):
-        model = DatetimeList([ 2020, 2021, 2022, 2023])
-        ser   = ser_des.toJson( model )
-        des   = ser_des.fromJson( ser )
-        self.assertEqual( model.basedt, des.basedt )
-        np.testing.assert_array_equal( model.dt, des.dt )
-        np.testing.assert_array_equal( model.deltas, des.deltas )
+def test_est_suffix_keeps_the_local_clock_time():
+    model = Datetime("Wednesday, 08-Jan-25 12:30:00 EST", "m")
+
+    assert model.data == "2025-01-08T12:30"
+    assert model.tzname == "EST"
+    assert model.dtype == "datetime64[m]"
 
 
-class TestSampling( unittest.TestCase ):
+def test_explicit_tzname_that_disagrees_with_the_suffix_is_rejected():
+    with pytest.raises(ValueError, match="Mismatch"):
+        Datetime(data="Wednesday, 08-Jan-25 12:30:00 EST", tzname="UTC")
 
-    def test_resample_from_months_to_months( self ):
-        M1 = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        M2 = M1.resample( 'M' )
-        np.testing.assert_array_equal( M2.dt, np.array([ '2025-01', '2025-02', '2025-03' ], dtype='datetime64[M]' ))
 
-    def test_convert_from_months_to_months( self ):
-        M1 = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        M2 = M1.astype( 'M' )
-        np.testing.assert_array_equal( M2.dt, np.array([ '2025-01', '2025-02', '2025-03' ], dtype='datetime64[M]' ))
+def test_explicit_tzname_applies_when_the_value_has_none():
+    model = Datetime(data="Wednesday, 08-Jan-25 12:30:00", dtype="D", tzname="EST")
 
-    def test_resample_down_from_months_to_years( self ):
-        M = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        Y = M.resample( 'Y' )
-        np.testing.assert_array_equal( Y.dt, np.array([ '2026', '2026', '2026' ], dtype='datetime64[Y]' ))
+    assert model.data == "2025-01-08"
+    assert model.tzname == "EST"
+    assert model.dtype == "datetime64[D]"
 
-    def test_convert_from_months_to_years( self ):
-        M = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        Y = M.astype( 'Y' )
-        np.testing.assert_array_equal( Y.dt, np.array([ '2025', '2025', '2025' ], dtype='datetime64[Y]' ))
 
-    def test_resample_up_from_months_to_days( self ):
-        M = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        D = M.resample( 'D' )
-        np.testing.assert_array_equal( D.dt, np.array([ '2025-01-31', '2025-02-28', '2025-03-31' ], dtype='datetime64[D]' ))
+def test_year_integer_becomes_a_datetime64():
+    model = Datetime(data=2025)
 
-    def test_convert_from_months_to_days( self ):
-        M = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        D = M.astype( 'D' )
-        np.testing.assert_array_equal( D.dt, np.array([ '2025-01-01', '2025-02-01', '2025-03-01' ], dtype='datetime64[D]' ))
+    assert isinstance(model.dt, np.datetime64)
 
-    def test_resample_up_from_months_to_seconds( self ):
-        M = DatetimeList([ '2025-01', '2025-02', '2025-03'])
-        S = M.resample( 's' )
-        np.testing.assert_array_equal( S.dt, np.array([ '2025-01-31T23:59:59', '2025-02-28T23:59:59', '2025-03-31T23:59:59' ], dtype='datetime64[s]' ))
+
+def test_datetime64_input_is_kept():
+    data = np.datetime64("2025-01")
+
+    model = Datetime(data=data)
+
+    assert model.dt == data
+
+
+def test_python_datetime_input_is_kept():
+    data = datetime.datetime(2025, 1, 1)
+
+    model = Datetime(data=data)
+
+    assert model.dt == data
+
+
+def test_zulu_suffix_is_read_as_utc():
+    model = Datetime("2025-01-08T12:30:00Z")
+
+    assert model.data.startswith("2025-01-08T12:30:00")
+    assert model.tzname == "UTC"
+
+
+def test_now_returns_a_utc_second():
+    model = Datetime.now()
+
+    assert model.tzname == "UTC"
+    assert model.dtype == "datetime64[s]"
+
+
+@pytest.mark.parametrize(
+    ("tzname", "expected"),
+    [
+        ("EST", "2025-01-08T08:30:00"),
+        ("PST", "2025-01-08T04:30:00"),
+    ],
+)
+def test_to_timezone_shifts_the_clock_from_utc(tzname, expected):
+    model = Datetime(data="Wednesday, 08-Jan-25 12:30:00 UTC")
+
+    converted = model.toTimezone(tzname)
+
+    assert str(converted.dt) == expected
+    assert converted.tzname == tzname
+
+
+def test_to_timezone_from_est_to_pst_shifts_by_four_hours():
+    model = Datetime(data="Wednesday, 08-Jan-25 12:30:00 UTC").toTimezone("EST")
+
+    converted = model.toTimezone("PST")
+
+    assert str(converted.dt) == "2025-01-08T04:30:00"
+
+
+def test_dtype_finer_than_the_value_is_rejected():
+    with pytest.raises(ValueError, match="mismatching"):
+        Datetime(data=2025, dtype="s")
+
+
+@pytest.mark.parametrize(
+    ("dtype", "expected"),
+    [
+        ("m", "2025-01-08T12:30"),
+        ("h", "2025-01-08T12"),
+        (np.dtype("<M8[M]"), "2025-01"),
+        ("datetime64[Y]", "2025"),
+    ],
+)
+def test_to_dtype_truncates_to_the_requested_unit(dtype, expected):
+    model = Datetime(data="Wednesday, 08-Jan-25 12:30:00 UTC")
+
+    converted = model.toDtype(dtype)
+
+    assert str(converted.dt) == expected
+
+
+def test_to_dtype_returns_the_same_model_when_the_unit_is_unchanged():
+    model = Datetime(data="Wednesday, 08-Jan-25 12:30:00 UTC")
+
+    assert model.toDtype(model.dtype) is model
+
+
+def test_datetime_round_trips_through_json():
+    model = Datetime(data=2025)
+
+    restored = ser_des.fromJson(ser_des.toJson(model))
+
+    assert model.dt == restored.dt
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        {
+            "base": {"data": 2020},
+            "periods": np.array([0, 1, 1, 2], dtype="timedelta64[Y]"),
+        },
+        {"base": Datetime(data=2020), "periods": [0, 1, 1, 2]},
+        {"base": {"data": 2020}, "periods": [0, 1, 1, 2]},
+    ],
+)
+def test_datetime_list_applies_year_offsets_to_the_base(inputs):
+    model = DatetimeList(inputs=inputs)
+
+    assert list(model.dt.astype(str)) == ["2020", "2021", "2021", "2022"]
+
+
+def test_month_offsets_on_a_year_base_stay_in_that_year():
+    inputs = {
+        "base": 2020,
+        "periods": np.array([0, 1, 1, 2], dtype="timedelta64[M]"),
+    }
+
+    model = DatetimeList(inputs=inputs)
+
+    assert list(model.dt.astype(str)) == ["2020", "2020", "2020", "2020"]
+
+
+def test_datetime_list_from_a_year_string_base():
+    model = DatetimeList(inputs={"base": "2020", "periods": [0, 1]})
+
+    assert list(model.dt.astype(str)) == ["2020", "2021"]
+
+
+def test_datetime_list_from_base_alone_is_a_single_year():
+    model = DatetimeList(inputs={"base": 2020})
+
+    assert list(model.dt.astype(str)) == ["2020"]
+    assert list(model.deltas) == [0]
+
+
+def test_datetime_list_from_years_stores_deltas_from_the_first():
+    model = DatetimeList([2020, 2021, 2022, 2022])
+
+    assert model.basedt == np.datetime64("2020", "Y")
+    assert list(model.deltas) == [0, 1, 2, 2]
+    assert len(model) == 4
+    assert model.dtype == "datetime64[Y]"
+
+
+def test_datetime_list_from_month_array_stores_month_deltas():
+    inputs = np.array(["2025-01", "2025-02", "2025-03"], dtype=np.datetime64)
+
+    model = DatetimeList(inputs)
+
+    assert model.basedt == np.datetime64("2025-01", "M")
+    assert list(model.deltas) == [0, 1, 2]
+
+
+def test_datetime_list_rejects_unsorted_periods():
+    with pytest.raises(ValueError, match="periods must be sorted"):
+        DatetimeList(inputs={"base": 2020, "periods": [2, 1]})
+
+
+def test_datetime_list_rejects_non_numeric_periods():
+    with pytest.raises(TypeError, match="must be int or timedelta"):
+        DatetimeList(inputs={"base": 2020, "periods": ["a"]})
+
+
+def test_datetime_list_round_trips_through_json():
+    model = DatetimeList([2020, 2021, 2022, 2023])
+
+    restored = ser_des.fromJson(ser_des.toJson(model))
+
+    assert model.basedt == restored.basedt
+    assert list(model.dt) == list(restored.dt)
+    assert list(model.deltas) == list(restored.deltas)
+
+
+MONTHS = ["2025-01", "2025-02", "2025-03"]
+
+
+@pytest.mark.parametrize(
+    ("method", "unit", "expected", "dtype"),
+    [
+        ("resample", "M", ["2025-01", "2025-02", "2025-03"], "datetime64[M]"),
+        ("astype", "M", ["2025-01", "2025-02", "2025-03"], "datetime64[M]"),
+        ("resample", "Y", ["2026", "2026", "2026"], "datetime64[Y]"),
+        ("astype", "Y", ["2025", "2025", "2025"], "datetime64[Y]"),
+        ("resample", "D", ["2025-01-31", "2025-02-28", "2025-03-31"], "datetime64[D]"),
+        ("astype", "D", ["2025-01-01", "2025-02-01", "2025-03-01"], "datetime64[D]"),
+        (
+            "resample",
+            "s",
+            ["2025-01-31T23:59:59", "2025-02-28T23:59:59", "2025-03-31T23:59:59"],
+            "datetime64[s]",
+        ),
+    ],
+)
+def test_month_list_resample_and_astype(method, unit, expected, dtype):
+    months = DatetimeList(MONTHS)
+
+    converted = getattr(months, method)(unit)
+
+    assert list(converted.dt.astype(str)) == expected
+    assert str(converted.dt.dtype) == dtype
+
+
+def test_resample_rejects_an_invalid_unit():
+    with pytest.raises(ValueError, match="invalid sampling size"):
+        DatetimeList(MONTHS).resample(None)

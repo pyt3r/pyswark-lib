@@ -1,33 +1,30 @@
-from typing import List
-import unittest
-
 import numpy as np
-
-from pyswark.core.models import converter
-from pyswark.core.models import xputs
+from pyswark.core.models import converter, xputs
 from pyswark.lib.pydantic import ser_des
 
 
-class TestCase( unittest.TestCase ):
-
-    def test_toarray_model( self ):
-        model = ToArray([ 1, 2, 3])
-        self.assertIsInstance( model.outputs, np.ndarray )
-
-    def test_ser_des( self ):
-        model = ToArray([ 1, 2, 3])
-        ser = ser_des.toJson( model )
-        des = ser_des.fromJson( ser )
-        np.testing.assert_array_equal( model.outputs, des.outputs )
+class Inputs(xputs.BaseInputs):
+    data: list
 
 
-class Inputs( xputs.BaseInputs ):
-    data: List
-
-
-class ToArray( converter.ConverterModel ):
+class ToArray(converter.ConverterModel):
     inputs: Inputs
 
     @staticmethod
-    def convert( inputs: Inputs ):
-        return np.array( inputs.data )
+    def convert(inputs: Inputs):
+        return np.array(inputs.data)
+
+
+def test_converter_outputs_a_numpy_array():
+    model = ToArray([1, 2, 3])
+
+    assert isinstance(model.outputs, np.ndarray)
+    np.testing.assert_array_equal(model.outputs, np.array([1, 2, 3]))
+
+
+def test_converter_round_trips_through_json():
+    model = ToArray([1, 2, 3])
+
+    restored = ser_des.fromJson(ser_des.toJson(model))
+
+    np.testing.assert_array_equal(model.outputs, restored.outputs)

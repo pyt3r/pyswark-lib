@@ -16,9 +16,8 @@ ch.setFormatter( fmt )
 
 logger.addHandler( ch )
 
-_verbosity_lock        = threading.Lock()
-_verbosity_depth       = 0
-_verbosity_saved_level = logging.DEBUG
+_verbosity_lock  = threading.Lock()
+_verbosity_stack = []
 
 
 def get_verbosity():
@@ -119,18 +118,12 @@ def verbosity( level ):
     ... 
     >>> # Verbosity automatically restored to previous level
     """
-    global _verbosity_depth, _verbosity_saved_level
-
     with _verbosity_lock:
-        if _verbosity_depth == 0:
-            _verbosity_saved_level = get_verbosity()
-        _verbosity_depth += 1
+        _verbosity_stack.append( get_verbosity() )
         set_verbosity( level )
 
     try:
         yield
     finally:
         with _verbosity_lock:
-            _verbosity_depth -= 1
-            if _verbosity_depth == 0:
-                set_verbosity( _verbosity_saved_level )
+            set_verbosity( _verbosity_stack.pop() )

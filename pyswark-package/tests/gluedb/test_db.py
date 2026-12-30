@@ -1,448 +1,330 @@
-import pathlib
-import shutil
-import tempfile
-import unittest
-
 import pandas
-
+import pytest
 from pyswark.core.io import api
-from pyswark.core.models import primitive, collection, infer
-from pyswark.lib.pydantic import ser_des
-
-from pyswark.gluedb import db as db_module
-from pyswark.gluedb.db import Db
+from pyswark.core.models import collection, infer, primitive
+from pyswark.gluedb.db import Base, Db
 from pyswark.gluedb.models.iomodel import IoModel
+from pyswark.lib.pydantic import ser_des
+from sqlalchemy.exc import IntegrityError
+
+from gluedb.helpers import build_db_1, build_db_2
 
 
-def buildDB_1():
-    """Build DB_1 with records 'a' and 'b' containing test dictionaries."""
-    db = db_module.Db()
-    db.post( collection.Dict({ 'a': 1 }), name='a' )
-    db.post( collection.Dict({ 'b': 2, 'c': 3 }), name='b' )
-    return db
+@pytest.fixture
+def db_1_uri(tmp_path):
+    path = tmp_path / "db_1.db"
+    api.write(build_db_1(), path.as_uri())
+    return path.as_uri()
 
 
-def buildDB_2():
-    """Build DB_2 with records 'c' and 'd' containing test dictionaries."""
-    db = db_module.Db()
-    db.post( collection.Dict({ 'd': 4, 'e': 5, 'f': 6 }), name='c' )
-    db.post( collection.Dict({ 'g': 7, 'h': 8, 'i': 9 }), name='d' )
-    return db
+@pytest.fixture
+def db_2_uri(tmp_path):
+    path = tmp_path / "db_2.db"
+    api.write(build_db_2(), path.as_uri())
+    return path.as_uri()
 
 
-class TestLocalExample( unittest.TestCase ):
-
-    def setUp( self ):
-        """Set up test databases in temp files."""
-        self.tempdir = tempfile.mkdtemp()
-        
-        # Create DB_1 and save to file
-        db_1 = buildDB_1()
-        self.db_1_path = pathlib.Path( self.tempdir ) / 'db_1.db'
-        api.write( db_1, f'file://{self.db_1_path}' )
-        self.db_1_uri = self.db_1_path.as_uri()
-        
-        # Create DB_2 and save to file
-        db_2 = buildDB_2()
-        self.db_2_path = pathlib.Path( self.tempdir ) / 'db_2.db'
-        api.write( db_2, f'file://{self.db_2_path}' )
-        self.db_2_uri = self.db_2_path.as_uri()
-
-    def tearDown( self ):
-        """Clean up temp directory."""
-        shutil.rmtree( self.tempdir )
-
-    def test_acquiring_content_from_a_gluedb( self ):
-        db = api.read( f'file://{self.db_2_path}' )
-
-        record = db.get( "d" )
-        d = record.acquire().extract()
-        self.assertDictEqual( d, { 'g': 7, 'h': 8, 'i': 9 })
-
-    def test_loading_content_from_a_gluedb( self ):
-        db = api.read( f'file://{self.db_2_path}' )
-
-        c   = db.extract( "c" )
-        d   = db.extract( "d" )
-
-        self.assertDictEqual( c, { 'd': 4, 'e': 5, 'f': 6 })
-        self.assertDictEqual( d, { 'g': 7, 'h': 8, 'i': 9 })
-        
-        # Test string reading with datahandler='string'
-        # Create a JSON string file
-        json_path = pathlib.Path( self.tempdir ) / 'test_data.json'
-        json_path.write_text( '{"x": 1, "y": 2}' )
-        
-        # Post the JSON file path as a string
-        db_new = db_module.Db()
-        db_new.post( str( json_path ), name='json_data' )
-        
-        # Verify it was read and stored correctly
-        json_data = db_new.extract( 'json_data' )
-        self.assertDictEqual( json_data, { 'x': 1, 'y': 2 })
-
-    def test_ser_des( self ):
-        db = api.read( f'file://{self.db_1_path}' )
-
-        ser = db.toJson()
-        des = ser_des.fromJson( ser )
-
-        self.assertDictEqual( db.extract( 'a' ), des.extract( 'a' ))
-
-    def test_ser_des_using_a_uri_to_set_the_record( self ):
-        db = api.read( f'file://{self.db_1_path}' )
-
-        obj = db.get( 'a' ).acquire()
-
-        db.delete( 'a' )
-        db.post( name='a', obj=obj )
-
-        ser = db.toJson()
-        des = ser_des.fromJson( ser )
-
-        self.assertDictEqual( db.extract( 'a' ), des.extract( 'a' ))
+@pytest.fixture
+def stocks_csv(tmp_path):
+    path = tmp_path / "stocks.csv"
+    frame = pandas.DataFrame({"symbol": ["AAPL", "MSFT"], "price": [150.0, 300.0]})
+    frame.to_csv(path, index=True)
+    return path, frame
 
 
-class TestCRUD( unittest.TestCase ):
+def test_acquire_returns_the_stored_dictionary(db_2_uri):
+    db = api.read(db_2_uri)
 
-    def setUp( self ):
-        """Set up test database."""
-        self.tempdir = tempfile.mkdtemp()
-        db_2 = buildDB_2()
-        self.db_2_path = pathlib.Path( self.tempdir ) / 'db_2.db'
-        api.write( db_2, f'file://{self.db_2_path}' )
+    record = db.get("d")
 
-    def tearDown( self ):
-        """Clean up temp directory."""
-        shutil.rmtree( self.tempdir )
-
-    def test_POST_content_in_a_db( self ):
-        old = api.read( f'file://{self.db_2_path}' )
-
-        db = db_module.Db()
-        db.merge( old )
-
-        record = db.get( "c" )
-        db.post( record.acquire(), name='c.copy.1' )
-        db.post( record.body, name='c.copy.2' )
-
-        c_orig  = db.extract( 'c' )
-        c_copy1 = db.extract( 'c.copy.1' )
-        c_copy2 = db.extract( 'c.copy.2' )
-
-        self.assertListEqual( db.getNames(), [ 'c', 'd', 'c.copy.1', 'c.copy.2'])
-        self.assertDictEqual( c_orig, c_copy1 )
-        self.assertDictEqual( c_copy1, c_copy2 )
-        
-        # Test merge type checking
-        with self.assertRaises( TypeError ) as ctx:
-            db.merge( "not a db" )
-        self.assertIn( "can only merge type Db", str( ctx.exception ))
-
-    def test_POST_duplicate_names_in_a_db( self ):
-
-        db = db_module.Db()
-        db.post( infer.Infer( '1' ), name='a' )
-
-        with self.assertRaises( Exception ):
-            db.post( infer.Infer( '2' ), name='a' )
-        
-    def test_PUT_content_in_a_db( self ):
-        db = api.read( f'file://{self.db_2_path}' )
-
-        old = db.extract( "c" )
-
-        db.put( db.get( "d" ).body, name="c" )
-        new = db.extract( "c" )
-
-        self.assertDictEqual( old, { 'd': 4, 'e': 5, 'f': 6 })
-        self.assertDictEqual( new, { 'g': 7, 'h': 8, 'i': 9 })
-
-    @staticmethod
-    def makeTestDb():
-        db_1 = buildDB_1()
-        db_2 = buildDB_2()
-
-        db = db_module.Db()
-        db.merge( db_1 )
-        db.merge( db_2 )
-        return db
+    assert record.acquire().extract() == {"g": 7, "h": 8, "i": 9}
 
 
+def test_base_extract_returns_acquired_contents():
+    db = Base()
+    db.post(collection.Dict({"a": 1}), name="a")
 
-class TestPrimitivesAndCollections( unittest.TestCase ):
-
-    def test_adding_primitive_and_collection_models( self ):
-        db = db_module.Db()
-        db.post( name='integer', obj=primitive.Int( '1.0' ))
-        db.post( name='float', obj=primitive.Float( '1.0' ))
-        db.post( name='string', obj=primitive.String( '1.0' ))
-        db.post( name='list', obj=collection.List([ 1, '1', 1.]))
-        db.post( name='dict', obj=collection.Dict([ ( '1.0', 1.0 ),
-            ( primitive.String( '2.0' ), primitive.Float( '2.0' )),
-      ]))
-        db.post( name='a string with spaces!', obj=primitive.String( 'my string' ))
-
-        self.assertEqual( db.extract( 'integer' ), 1.0 )
-        self.assertEqual( db.extract( 'float' ), 1.0 )
-        self.assertEqual( db.extract( 'string' ), '1.0' )
-        self.assertEqual( db.extract( 'list' ), [ 1, '1', 1.])
-        self.assertEqual( db.extract( 'dict' ), { '1.0': 1.0, '2.0': 2.0 }) 
-
-        self.assertEqual( db.extract( 'a string with spaces!' ), 'my string' ) 
-        self.assertEqual( db.extract( db.enum.a_string_with_spaces_.value ), 'my string' ) 
-
-    def test_invalid_and_valid_models( self ):
-        db = db_module.Db()
-        db.post( name='valid', obj=infer.Infer( '1' ))
-        
-        self.assertEqual( db.extract( 'valid' ), '1' )
-        
-        with self.assertRaises( NotImplementedError ) as ctx:
-            db.post( name='invalid', obj=1 )
-        
-        self.assertIn( 'post() not implemented for type', str( ctx.exception ))
-        
-
-class TestLoad( unittest.TestCase ):
-
-    def setUp( self ):
-        self.tempdir = tempfile.mkdtemp()
-        self.uri = str( pathlib.Path( self.tempdir ) / 'mydata.csv' )
-        
-        self.DF = pandas.DataFrame({ 'a': [ 1, 2, 3 ] })
-        self.DF.to_csv( self.uri )
-
-    def tearDown( self ):
-        shutil.rmtree( self.tempdir )
-
-    def test_load( self ):
-        db = db_module.Db()
-        
-        contents = IoModel.fromArgs( self.uri, '', {}, '', '', { 'overwrite' : True })
-        db.post( name='mydata', obj=contents )
-
-        DF = db.extract( 'mydata' )
-        pandas.testing.assert_frame_equal( DF, self.DF )
-
-        DF[ 'x' ] = [ 4, 5, 6 ]
-        db.load( DF, 'mydata' )   
-
-        DF = db.extract( 'mydata' )
-        expected = pandas.DataFrame({ 'a': [ 1, 2, 3 ], 'x': [ 4, 5, 6 ] })
-        pandas.testing.assert_frame_equal( DF, expected )
+    assert db.extract("a") == {"a": 1}
 
 
-class TestDbTypeSafe( unittest.TestCase ):
-    """
-    Tests for the Db class - type-safe GlueDb database.
-    
-    Db extends the base Db class with restrictions on what can be posted.
-    This ensures data integrity and enforces the GlueDb data model.
-    """
+def test_extract_returns_inline_record_contents(db_2_uri):
+    db = api.read(db_2_uri)
 
-    def setUp( self ):
-        """Create a temporary directory for test files."""
-        self.tempdir = tempfile.mkdtemp()
-        self.addCleanup( shutil.rmtree, self.tempdir )
+    assert db.extract("c") == {"d": 4, "e": 5, "f": 6}
+    assert db.extract("d") == {"g": 7, "h": 8, "i": 9}
 
-    def test_post_iomodel_and_retrieve( self ):
-        """
-        Post an IoModel and retrieve it by name.
-        
-        IoModel is the primary way to store references to external data sources.
-        This enables the "data as configuration" pattern - store where data lives,
-        not the data itself.
-        """
-        db = Db()
-        
-        # Create a CSV file
-        csv_path = pathlib.Path( self.tempdir ) / 'stocks.csv'
-        df = pandas.DataFrame({ 
-            'symbol': [ 'AAPL', 'MSFT' ],
-            'price': [ 150.0, 300.0 ]
-        })
-        df.to_csv( csv_path, index=True )
-        
-        # Post an IoModel pointing to the CSV
-        model = IoModel.fromArgs( str( csv_path ))
-        rec = db.post( model, name='stocks' )
-        
-        self.assertIsNotNone( rec )
-        self.assertEqual( rec.info.name, 'stocks' )
-        
-        # Retrieve and extract the data
-        retrieved = db.getByName( 'stocks' )
-        self.assertIsNotNone( retrieved )
-        
-        # Extract the IoModel and then the data
-        iomodel = retrieved.body.extract()
-        self.assertIsInstance( iomodel, IoModel )
-        
-        data = iomodel.extract()
-        pandas.testing.assert_frame_equal( data, df )
-        
-        # Test Path object conversion
-        csv_path2 = pathlib.Path( self.tempdir ) / 'stocks2.csv'
-        df2 = pandas.DataFrame({ 'symbol': [ 'GOOGL' ], 'price': [ 2500.0 ] })
-        df2.to_csv( csv_path2, index=True )
-        
-        # Post using Path object directly (should be converted to string)
-        rec2 = db.post( csv_path2, name='stocks2' )
-        self.assertIsNotNone( rec2 )
-        data2 = db.extract( 'stocks2' )
-        pandas.testing.assert_frame_equal( data2, df2 )
 
-    def test_post_primitive_values( self ):
-        """
-        Post primitive values (int, float, str, bool) using primitive.Base.
-        
-        Primitives are useful for storing simple configuration values,
-        metadata, or single values that don't need external storage.
-        """
-        db = Db()
-        
-        # Post different primitive types
-        db.post( primitive.Int( 42 ), name='answer' )
-        db.post( primitive.Float( 3.14 ), name='pi' )
-        db.post( primitive.String( 'hello' ), name='greeting' )
-        db.post( primitive.Bool( True ), name='enabled' )
-        
-        # Retrieve and verify
-        answer = db.getByName( 'answer' )
-        self.assertEqual( answer.body.extract().extract(), 42 )
-        
-        pi = db.getByName( 'pi' )
-        self.assertEqual( pi.body.extract().extract(), 3.14 )
-        
-        greeting = db.getByName( 'greeting' )
-        self.assertEqual( greeting.body.extract().extract(), 'hello' )
-        
-        enabled = db.getByName( 'enabled' )
-        self.assertEqual( enabled.body.extract().extract(), True )
+def test_post_reads_a_json_file_path_as_a_dictionary(tmp_path):
+    json_path = tmp_path / "test_data.json"
+    json_path.write_text('{"x": 1, "y": 2}')
+    db = Db()
 
-    def test_post_collection_values( self ):
-        """
-        Post collection values (list, dict) using collection.Base.
-        
-        Collections enable storing structured data directly in the database
-        without requiring external files. Useful for small datasets or
-        configuration objects.
-        """
-        db = Db()
-        
-        # Post a list
-        db.post( collection.List([ 1, 2, 3]), name='numbers' )
-        
-        # Post a dict
-        db.post( collection.Dict({ 'a': 1, 'b': 2 }), name='config' )
-        
-        # Retrieve and verify
-        numbers = db.getByName( 'numbers' )
-        self.assertEqual( numbers.body.extract().extract(), [ 1, 2, 3])
-        
-        config = db.getByName( 'config' )
-        self.assertEqual( config.body.extract().extract(), { 'a': 1, 'b': 2 })
+    db.post(str(json_path), name="json_data")
 
-    def test_rejects_disallowed_types( self ):
-        """
-        Db rejects types that are not in AllowedInstances.
-        
-        This type safety ensures that only approved data models can be stored,
-        preventing accidental storage of incompatible types.
-        """
+    assert db.extract("json_data") == {"x": 1, "y": 2}
 
-        class X:
-            pass
 
-        db = Db()
-                
-        # Try to post a regular BaseModel (not allowed)
-        with self.assertRaises( NotImplementedError ) as ctx:
-            db.post( X(), name='test' )
-        
-        # Should mention it's not an allowed subclass
-        self.assertIn( 'not implemented for type ', str( ctx.exception ))
+def test_post_reads_a_json_iomodel_string(stocks_csv):
+    path, frame = stocks_csv
+    db = Db()
 
-    def test_full_etl_workflow( self ):
-        """
-        Complete ETL workflow: extract, modify, load.
-        
-        This demonstrates the full power of GlueDb: store a reference to data,
-        extract it, modify it, and load it back - all through the database.
-        """
-        db = Db()
-        
-        # Create initial CSV
-        csv_path = pathlib.Path( self.tempdir ) / 'sales.csv'
-        initial_df = pandas.DataFrame({ 
-            'product': [ 'A', 'B' ],
-            'sales': [ 100, 200 ]
-        })
-        initial_df.to_csv( csv_path, index=True )
-        
-        # Post IoModel reference
-        model = IoModel.fromArgs( str( csv_path ), kwWrite={ 'overwrite': True })
-        db.post( model, name='sales' )
-        
-        # Extract, modify, and load
-        record = db.getByName( 'sales' )
-        iomodel = record.body.extract()
-        
-        df = iomodel.extract()
-        df[ 'sales' ] = df[ 'sales' ] * 1.1  # 10% increase
-        iomodel.load( df )
-        
-        # Verify changes persisted
-        updated_record = db.getByName( 'sales' )
-        updated_iomodel = updated_record.body.extract()
-        updated_df = updated_iomodel.extract()
-        
-        expected = pandas.DataFrame({ 
-            'product': [ 'A', 'B' ],
-            'sales': [ 110.0, 220.0 ]
-        })
-        pandas.testing.assert_frame_equal( updated_df, expected )
-        
-        # Test acquireExtract and acquireLoad methods
-        df_extracted = db.acquireExtract( 'sales' ).read()
-        pandas.testing.assert_frame_equal( df_extracted, expected )
-        
-        # Modify and load using acquireLoad
-        df_extracted[ 'sales' ] = df_extracted[ 'sales' ] * 1.05  # 5% more
-        db.acquireLoad( 'sales' ).write( df_extracted, overwrite=True )
-        
-        # Verify changes
-        final_df = db.acquireExtract( 'sales' ).read()
-        expected_final = pandas.DataFrame({ 
-            'product': [ 'A', 'B' ],
-            'sales': [ 115.5, 231.0 ]
-        })
-        pandas.testing.assert_frame_equal( final_df, expected_final )
+    db.post(f'{{"uri": "{path}"}}', name="stocks")
 
-    def test_delete_and_repost( self ):
-        """
-        Delete a record and repost with the same name.
-        
-        This verifies that deletion works correctly and names can be reused,
-        which is important for update workflows.
-        """
-        db = Db()
-        
-        # Post a primitive
-        db.post( primitive.String( 'original' ), name='value' )
-        
-        # Verify it exists
-        self.assertIsNotNone( db.getByName( 'value' ))
-        
-        # Delete it
-        result = db.deleteByName( 'value' )
-        self.assertTrue( result )
-        self.assertIsNone( db.getByName( 'value' ))
-        
-        # Repost with same name
-        db.post( primitive.String( 'updated' ), name='value' )
-        
-        # Verify new value
-        record = db.getByName( 'value' )
-        self.assertEqual( record.body.extract().extract(), 'updated' )
+    pandas.testing.assert_frame_equal(db.extract("stocks"), frame)
+
+
+def test_json_round_trip_preserves_extracted_record(db_1_uri):
+    db = api.read(db_1_uri)
+
+    restored = ser_des.fromJson(db.toJson())
+
+    assert db.extract("a") == restored.extract("a")
+
+
+def test_json_round_trip_after_reposting_an_acquired_model(db_1_uri):
+    db = api.read(db_1_uri)
+    obj = db.get("a").acquire()
+    db.delete("a")
+    db.post(name="a", obj=obj)
+
+    restored = ser_des.fromJson(db.toJson())
+
+    assert db.extract("a") == restored.extract("a")
+
+
+@pytest.mark.parametrize(
+    "posted",
+    ["acquire", "body"],
+    ids=["acquired-model", "record-body"],
+)
+def test_post_copies_an_existing_record(db_2_uri, posted):
+    db = Db()
+    db.merge(api.read(db_2_uri))
+    record = db.get("c")
+    obj = record.acquire() if posted == "acquire" else record.body
+
+    db.post(obj, name="c.copy")
+
+    assert db.extract("c.copy") == db.extract("c")
+
+
+def test_merge_appends_copied_record_names(db_2_uri):
+    db = Db()
+    db.merge(api.read(db_2_uri))
+    record = db.get("c")
+
+    db.post(record.acquire(), name="c.copy.1")
+    db.post(record.body, name="c.copy.2")
+
+    assert db.getNames() == ["c", "d", "c.copy.1", "c.copy.2"]
+
+
+def test_merge_rejects_a_non_db():
+    db = Db()
+
+    with pytest.raises(TypeError, match="can only merge type Db"):
+        db.merge("not a db")
+
+
+def test_post_rejects_a_duplicate_name():
+    db = Db()
+    db.post(infer.Infer("1"), name="a")
+
+    with pytest.raises(IntegrityError, match="UNIQUE constraint failed"):
+        db.post(infer.Infer("2"), name="a")
+
+
+def test_put_replaces_an_existing_record(db_2_uri):
+    db = api.read(db_2_uri)
+
+    db.put(db.get("d").body, name="c")
+
+    assert db.extract("c") == {"g": 7, "h": 8, "i": 9}
+
+
+@pytest.mark.parametrize(
+    ("name", "obj", "expected"),
+    [
+        ("integer", primitive.Int("1.0"), 1.0),
+        ("float", primitive.Float("1.0"), 1.0),
+        ("string", primitive.String("1.0"), "1.0"),
+        ("list", collection.List([1, "1", 1.0]), [1, "1", 1.0]),
+        (
+            "dict",
+            collection.Dict(
+                [
+                    ("1.0", 1.0),
+                    (primitive.String("2.0"), primitive.Float("2.0")),
+                ]
+            ),
+            {"1.0": 1.0, "2.0": 2.0},
+        ),
+        ("a string with spaces!", primitive.String("my string"), "my string"),
+    ],
+    ids=["int", "float", "string", "list", "dict", "name-with-spaces"],
+)
+def test_extract_returns_posted_primitive_and_collection_values(name, obj, expected):
+    db = Db()
+
+    db.post(name=name, obj=obj)
+
+    assert db.extract(name) == expected
+
+
+def test_enum_lookup_matches_a_name_with_spaces():
+    db = Db()
+    db.post(name="a string with spaces!", obj=primitive.String("my string"))
+
+    assert db.extract(db.enum.a_string_with_spaces_.value) == "my string"
+
+
+def test_extract_returns_an_inferred_value():
+    db = Db()
+    db.post(name="valid", obj=infer.Infer("1"))
+
+    assert db.extract("valid") == "1"
+
+
+def test_post_rejects_a_plain_integer():
+    db = Db()
+
+    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented for type"):
+        db.post(name="invalid", obj=1)
+
+
+def test_load_writes_extracted_dataframe_back_to_csv(tmp_path):
+    uri = str(tmp_path / "mydata.csv")
+    original = pandas.DataFrame({"a": [1, 2, 3]})
+    original.to_csv(uri)
+    db = Db()
+    db.post(name="mydata", obj=IoModel.fromArgs(uri, "", {}, "", "", {"overwrite": True}))
+
+    loaded = db.extract("mydata")
+    pandas.testing.assert_frame_equal(loaded, original)
+
+    loaded["x"] = [4, 5, 6]
+    db.load(loaded, "mydata")
+
+    expected = pandas.DataFrame({"a": [1, 2, 3], "x": [4, 5, 6]})
+    pandas.testing.assert_frame_equal(db.extract("mydata"), expected)
+
+
+def test_post_iomodel_extracts_csv_contents(stocks_csv):
+    path, frame = stocks_csv
+    db = Db()
+
+    record = db.post(IoModel.fromArgs(str(path)), name="stocks")
+
+    assert record.info.name == "stocks"
+    iomodel = db.getByName("stocks").body.extract()
+    assert isinstance(iomodel, IoModel)
+    pandas.testing.assert_frame_equal(iomodel.extract(), frame)
+
+
+def test_post_path_extracts_csv_contents(tmp_path):
+    path = tmp_path / "stocks2.csv"
+    frame = pandas.DataFrame({"symbol": ["GOOGL"], "price": [2500.0]})
+    frame.to_csv(path, index=True)
+    db = Db()
+
+    db.post(path, name="stocks2")
+
+    pandas.testing.assert_frame_equal(db.extract("stocks2"), frame)
+
+
+def test_post_uri_extracts_csv_contents(stocks_csv):
+    path, frame = stocks_csv
+    db = Db()
+
+    db.post(path.as_uri(), name="stocks")
+
+    pandas.testing.assert_frame_equal(db.extract("stocks"), frame)
+
+
+def test_post_iomodel_from_args_list_extracts_csv_contents(stocks_csv):
+    path, frame = stocks_csv
+    db = Db()
+
+    db.post([str(path)], name="stocks")
+
+    pandas.testing.assert_frame_equal(db.extract("stocks"), frame)
+
+
+def test_post_unreadable_string_is_rejected():
+    db = Db()
+
+    with pytest.raises(NotImplementedError, match="post\\(\\) not implemented for type"):
+        db.post("{", name="missing")
+
+
+@pytest.mark.parametrize(
+    ("name", "obj", "expected"),
+    [
+        ("answer", primitive.Int(42), 42),
+        ("pi", primitive.Float(3.14), 3.14),
+        ("greeting", primitive.String("hello"), "hello"),
+        ("enabled", primitive.Bool(True), True),
+        ("numbers", collection.List([1, 2, 3]), [1, 2, 3]),
+        ("config", collection.Dict({"a": 1, "b": 2}), {"a": 1, "b": 2}),
+    ],
+    ids=["int", "float", "string", "bool", "list", "dict"],
+)
+def test_get_by_name_returns_posted_typed_values(name, obj, expected):
+    db = Db()
+
+    db.post(obj, name=name)
+
+    assert db.getByName(name).body.extract().extract() == expected
+
+
+def test_post_rejects_a_disallowed_type():
+    class Other:
+        pass
+
+    db = Db()
+
+    with pytest.raises(NotImplementedError, match="not implemented for type"):
+        db.post(Other(), name="test")
+
+
+def test_iomodel_load_persists_extracted_changes(tmp_path):
+    csv_path = tmp_path / "sales.csv"
+    pandas.DataFrame({"product": ["A", "B"], "sales": [100, 200]}).to_csv(csv_path, index=True)
+    db = Db()
+    db.post(IoModel.fromArgs(str(csv_path), kwWrite={"overwrite": True}), name="sales")
+    iomodel = db.getByName("sales").body.extract()
+    frame = iomodel.extract()
+    frame["sales"] = frame["sales"] * 1.1
+
+    iomodel.load(frame)
+
+    expected = pandas.DataFrame({"product": ["A", "B"], "sales": [110.0, 220.0]})
+    pandas.testing.assert_frame_equal(db.getByName("sales").body.extract().extract(), expected)
+
+
+def test_acquire_load_persists_extracted_changes(tmp_path):
+    csv_path = tmp_path / "sales.csv"
+    pandas.DataFrame({"product": ["A", "B"], "sales": [110.0, 220.0]}).to_csv(csv_path, index=True)
+    db = Db()
+    db.post(IoModel.fromArgs(str(csv_path), kwWrite={"overwrite": True}), name="sales")
+    frame = db.acquireExtract("sales").read()
+    frame["sales"] = frame["sales"] * 1.05
+
+    db.acquireLoad("sales").write(frame, overwrite=True)
+
+    expected = pandas.DataFrame({"product": ["A", "B"], "sales": [115.5, 231.0]})
+    pandas.testing.assert_frame_equal(db.acquireExtract("sales").read(), expected)
+
+
+def test_delete_allows_reposting_the_same_name():
+    db = Db()
+    db.post(primitive.String("original"), name="value")
+
+    deleted = db.deleteByName("value")
+
+    assert deleted is True
+    assert db.getByName("value") is None
+
+    db.post(primitive.String("updated"), name="value")
+
+    assert db.getByName("value").body.extract().extract() == "updated"

@@ -125,8 +125,7 @@ class Hub( db.Db ):
         if entry_name is None:
             raise ValueError( "postToDb requires name= or obj with .name / obj[ 'name' ]" )
         target_db.post( obj, name=entry_name )
-        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
-            contents.load( target_db, overwrite=overwrite )
+        self._persist_db( contents, target_db, dbName, overwrite=overwrite )
         return target_db.get( entry_name )
 
     def putToDb( self, obj, dbName, name=None, overwrite=True ):
@@ -148,8 +147,7 @@ class Hub( db.Db ):
             raise ValueError( "putToDb requires name= or obj with .name / obj[ 'name' ]" )
 
         target_db.put( obj, name=entry_name )
-        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
-            contents.load( target_db, overwrite=overwrite )
+        self._persist_db( contents, target_db, dbName, overwrite=overwrite )
         return target_db.get( entry_name )
 
     def mergeToDb( self, otherDb, dbName, overwrite=True ):
@@ -176,8 +174,7 @@ class Hub( db.Db ):
 
         contents, target_db = self._get_db_and_contents( dbName )
         target_db.merge( otherDb )
-        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
-            contents.load( target_db, overwrite=overwrite )
+        self._persist_db( contents, target_db, dbName, overwrite=overwrite )
         return target_db
 
     def deleteFromDb( self, dbName, name, overwrite=True ):
@@ -186,8 +183,8 @@ class Hub( db.Db ):
         """
         contents, target_db = self._get_db_and_contents( dbName )
         success = target_db.delete( name )
-        if success and hasattr( contents, 'load' ) and target_db.catalogPath is None:
-            contents.load( target_db, overwrite=overwrite )
+        if success:
+            self._persist_db( contents, target_db, dbName, overwrite=overwrite )
         return success
 
     def extractFromDb( self, dbName, name ):
@@ -203,6 +200,14 @@ class Hub( db.Db ):
         """
         _, target_db = self._get_db_and_contents( dbName )
         return target_db.acquire( name )
+
+    def _persist_db( self, contents, target_db, dbName, overwrite=True ):
+        """Write a mutated GlueDb back into the hub or its URI."""
+        if isinstance( contents, db.Base ):
+            self.put( target_db, name=dbName )
+            return
+        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
+            contents.load( target_db, overwrite=overwrite )
 
     def _get_db_and_contents( self, dbName ):
         """

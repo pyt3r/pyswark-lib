@@ -1,12 +1,9 @@
-import unittest
-
 from pyswark.examples import alias_enum
 
 
-class TestAliasEnumExamples( unittest.TestCase ):
+def test_alias_enum_base_example_runs():
+    alias_enum.baseEnumBehavior()
 
-    def test_base_enum_behavior( self ):
-        alias_enum.baseEnumBehavior()
 
-    def test_patched_enum_behavior( self ):
-        alias_enum.patchedBehavior()
+def test_alias_enum_patched_example_runs():
+    alias_enum.patchedBehavior()

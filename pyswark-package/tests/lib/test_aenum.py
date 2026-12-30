@@ -37,8 +37,9 @@ def test_equal_values_stay_distinct_members():
     assert DuplicateAliasEnum.C.value == DuplicateAliasEnum.E.value
 
 
-def test_member_repr_shows_parsed_value_and_aliases():
-    cases = [
+@pytest.mark.parametrize(
+    ("member", "expected"),
+    [
         (MixedBag.A, "name=A, value=1, aliases=['A']"),
         (MixedBag.B, "name=B, value=1, aliases=['B', 'b']"),
         (MixedBag.C, "name=C, value=(1, 2), aliases=['C']"),
@@ -48,9 +49,28 @@ def test_member_repr_shows_parsed_value_and_aliases():
         (MixedBag.G, "name=G, value=[1, 2], aliases=['G']"),
         (MixedBag.H, "name=H, value=[1, 2], aliases=['H', 'h']"),
         (MixedBag.ITEM, "name=ITEM, value=None, aliases=['ITEM', 'i']"),
-    ]
-    for member, expected in cases:
-        assert repr(member) == expected
+    ],
+    ids=[
+        "int",
+        "int-alias",
+        "pair",
+        "pair-alias",
+        "tuple",
+        "tuple-alias",
+        "list",
+        "list-alias",
+        "bare",
+    ],
+)
+def test_member_repr_shows_parsed_value_and_aliases(member, expected):
+    assert repr(member) == expected
+
+
+def test_alias_accepts_a_list_of_names():
+    alias = Alias(["web", "www"])
+
+    assert alias.valueset == frozenset({"web", "www"})
+    assert "web" in repr(alias)
 
 
 def test_duplicate_alias_raises():
@@ -77,6 +97,7 @@ def test_try_get_returns_the_default():
 
 def test_to_mapping_includes_aliases():
     mapping = MixedBag.toMapping()
+
     assert mapping["b"] == 1
     assert mapping["d"] == (1, 2)
     assert mapping["i"] is None
@@ -101,6 +122,7 @@ def test_call_finds_a_value_that_belongs_to_one_member():
 
 def test_create_dynamically_and_as_python_code():
     created = AliasEnum.createDynamically({"a": 1, "123 this is my variable name": 2})
+
     assert created.a.value == 1
     assert created._123_this_is_my_variable_name.value == 2
     code = created.asPythonCode()
@@ -112,18 +134,18 @@ def test_create_dynamically_and_as_python_code():
 
 
 def test_isinstance_relationships():
-    class TestEnum(Enum):
+    class LocalEnum(Enum):
         A = 1
 
-    class TestAliasEnum(AliasEnum):
+    class LocalAliasEnum(AliasEnum):
         A = 1, Alias("a", "A")
 
-    class TestStdEnum(StdEnum):
+    class LocalStdEnum(StdEnum):
         A = 1
 
-    assert isinstance(TestEnum.A, Enum)
-    assert not isinstance(TestAliasEnum.A, Enum)
-    assert not isinstance(TestStdEnum.A, Enum)
-    assert isinstance(TestEnum.A, StdEnum)
-    assert isinstance(TestAliasEnum.A, StdEnum)
-    assert isinstance(TestStdEnum.A, StdEnum)
+    assert isinstance(LocalEnum.A, Enum)
+    assert not isinstance(LocalAliasEnum.A, Enum)
+    assert not isinstance(LocalStdEnum.A, Enum)
+    assert isinstance(LocalEnum.A, StdEnum)
+    assert isinstance(LocalAliasEnum.A, StdEnum)
+    assert isinstance(LocalStdEnum.A, StdEnum)

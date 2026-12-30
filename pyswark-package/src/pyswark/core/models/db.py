@@ -302,7 +302,7 @@ class MixinPost( mixin.TypeCheck ):
 
     @classmethod
     def _raise( cls, obj, name, **infoKw ):
-        raise NotImplementedError( f"post() not implemented for type { type(obj) } (name='{ name })'" )
+        raise NotImplementedError( f"post() not implemented for type { type(obj) } (name='{ name }')" )
 
     @singledispatchmethod
     @classmethod
@@ -716,6 +716,7 @@ class DbSQLModel( MixinConnect, MixinName ):
             sqlModel = session.exec( query ).one_or_none()
             if sqlModel:
                 self._deleteWithSession( session, sqlModel )
+                session.flush()
                 return True
             return False
 
@@ -753,8 +754,6 @@ class DbSQLModel( MixinConnect, MixinName ):
         return self.getByName( name ) is not None
 
     def asModel( self ):
-        if self.catalogPath is not None:
-            return self.dbType.openCatalog( self.catalogPath )
         o = self.dbType()
         for rec in self.getAll():
             o.post( rec, name=rec.info.name )

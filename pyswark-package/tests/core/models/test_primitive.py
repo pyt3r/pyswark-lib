@@ -1,33 +1,42 @@
-import unittest
-
+import pytest
 from pyswark.core.models import primitive
+from pyswark.core.models.infer import Infer
 from pyswark.lib.pydantic import ser_des
 
 
-class TestCase( unittest.TestCase ):
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        (primitive.Int("1.0"), 1),
+        (primitive.Float("1.1"), 1.1),
+        (primitive.String("1.1"), "1.1"),
+        (primitive.Bool(1.0), True),
+    ],
+)
+def test_primitive_extracts_the_coerced_value(model, expected):
+    assert model.extract() == expected
 
-    def test_int( self ):
-        model = primitive.Int( '1.0' )
-        self.assertEqual( model.extract(), 1 )
 
-    def test_float( self ):
-        model = primitive.Float( '1.1' )
-        self.assertEqual( model.extract(), 1.1 )
+def test_string_signature_is_stable():
+    model = primitive.String("gdrive2://x")
 
-    def test_string( self ):
-        model = primitive.String( '1.1' )
-        self.assertEqual( model.extract(), '1.1' )
+    assert model.signature() == model.signature()
 
-    def test_signature_is_stable( self ):
-        model = primitive.String( 'gdrive2://x' )
-        self.assertEqual( model.signature(), model.signature())
 
-    def test_bool( self ):
-        model = primitive.Bool( 1.0 )
-        self.assertEqual( model.extract(), True )
+def test_primitive_as_collection_wraps_the_value():
+    wrapped = primitive.String("x").asCollection()
 
-    def test_ser_des( self ):
-        model = primitive.Infer( '1.0' )
-        ser = ser_des.toJson( model )
-        des = ser_des.fromJson( ser )
-        self.assertEqual( model, des )
+    assert wrapped.extract() == ["x"]
+
+
+def test_inferred_string_round_trips_through_json():
+    model = primitive.Infer("1.0")
+
+    restored = ser_des.fromJson(ser_des.toJson(model))
+
+    assert model == restored
+
+
+def test_infer_rejects_an_unknown_type():
+    with pytest.raises(ValueError, match="could not infer"):
+        Infer(object())

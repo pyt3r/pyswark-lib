@@ -15,31 +15,54 @@ class Other(BaseModel):
     n: int
 
 
-def test_is_serialized_dict_accepts_the_envelope_and_a_top_level_version():
-    assert isSerializedDict({"model": "a.B", "contents": {}})
-    assert isSerializedDict({"model": "a.B", "contents": {}, "version": 1})
-    assert not isSerializedDict({"model": "a.B"})
-    assert not isSerializedDict({"model": "a.B", "contents": {}, "extra": 1})
-    assert not isSerializedDict(["model"])  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"model": "a.B", "contents": {}}, True),
+        ({"model": "a.B", "contents": {}, "version": 1}, True),
+        ({"model": "a.B"}, False),
+        ({"model": "a.B", "contents": {}, "extra": 1}, False),
+        (["model"], False),
+    ],
+    ids=["envelope", "legacy-version", "missing-contents", "extra-key", "not-a-dict"],
+)
+def test_is_serialized_dict_accepts_the_envelope_and_a_top_level_version(payload, expected):
+    assert isSerializedDict(payload) is expected
 
 
 def test_top_level_version_is_ignored_when_reading():
     obj = Row(n=4)
     envelope = toDict(obj)
     envelope["version"] = 99
+
     assert fromDict(envelope) == obj
 
 
 def test_nested_class_qualname_round_trips():
     obj = Outer.Inner(n=3)
+
     restored = fromJson(toJson(obj))
+
     assert type(restored) is Outer.Inner
     assert restored == obj
+
+
+def test_to_json_honors_indent_none():
+    obj = Row(n=1)
+
+    compact = toJson(obj, indent=None)
+
+    assert "\n" not in compact
 
 
 def test_malformed_envelope_names_the_keys():
     with pytest.raises(ValueError, match="contents"):
         fromDict({"model": "a.B"})
+
+
+def test_model_must_be_a_string():
+    with pytest.raises(ValueError, match="model must be a string"):
+        fromDict({"model": 1, "contents": {}})
 
 
 def test_contents_must_be_an_object():

@@ -1,57 +1,79 @@
-from pathlib import Path
-import shutil
-import tempfile
-import unittest
-
-from pyswark.lib.pydantic import base
-
+import pytest
 from pyswark.gluedb.container.builder import Simple
+from pyswark.lib.pydantic import base
 
 from gluedb.container.helpers import buildSimpleContainer
 
 
-class ModelD( base.BaseModel ):
+class ModelD(base.BaseModel):
     d: int = 1
 
 
-class SimpleTestCases( unittest.TestCase ):
-    def setUp( self ):
-        self.tempdir = tempfile.mkdtemp()
-        self.simpleBuilder = buildSimpleContainer( self.tempdir )
-        self.container_path = self.simpleBuilder.path
-        self.simple = self.simpleBuilder.asContainer()
+@pytest.fixture
+def simple_builder(tmp_path):
+    return buildSimpleContainer(tmp_path)
 
-    def tearDown( self ):
-        shutil.rmtree( self.tempdir )
 
-    def test_setup_creates_sample_container_with_hub_file( self ):
-        self.assertTrue( self.container_path.is_dir( ))
-        self.assertTrue((self.container_path / "sample.db" ).exists( ))
-        self.assertTrue((self.container_path / "a.json" ).exists( ))
-        self.assertTrue((self.container_path / "b.json" ).exists( ))
-        self.assertTrue((self.container_path / "c.json" ).exists( ))
+def test_builder_creates_sample_files(simple_builder):
+    container_path = simple_builder.path
 
-    def test_simple_get_names_and_extract_json_slots( self ):
-        self.assertListEqual( self.simple.getNames(), [ "a", "b", "c", "d"])
-        self.assertEqual( self.simple.extract( "a" )[ "key" ], "a" )
+    assert container_path.is_dir()
+    assert (container_path / "sample.db").exists()
+    assert (container_path / "a.json").exists()
+    assert (container_path / "b.json").exists()
+    assert (container_path / "c.json").exists()
 
-    def test_extract_d_before_post_raises_missing_file( self ):
-        with self.assertRaises( FileNotFoundError ):
-            self.simple.extract( "d" )
 
-    def test_post_d_writes_model_then_extract_round_trips( self ):
-        d = ModelD()
-        self.simple.post( d, "d" )
-        self.assertTrue((self.container_path / "d.pjson" ).exists( ))
-        self.assertEqual( self.simple.extract( "d" ), d )
+def test_simple_extracts_json_slots(simple_builder):
+    simple = simple_builder.asContainer()
 
-    def test_post_unknown_name_raises( self ):
-        with self.assertRaises( ValueError ):
-            self.simple.post( ModelD(), "x" )
+    assert simple.getNames() == ["a", "b", "c", "d"]
+    assert simple.extract("a")["key"] == "a"
 
-    def test_postIo_second_put_merges_iomodel_fields( self ):
-        """Re-posting the same slot must not merge ``IoModel.toDict()`` ser_des envelopes."""
-        slot = Simple( path=Path( self.tempdir ) / "rerun.gluedbc" )
-        slot.postIo( "uri.txt", datahandler="txt" )
-        slot.postIo( "uri.txt", datahandler="txt" )
-        self.assertEqual( slot.getNames(), [ "uri"])
+
+def test_extract_before_post_raises_missing_file(simple_builder):
+    simple = simple_builder.asContainer()
+
+    with pytest.raises(FileNotFoundError):
+        simple.extract("d")
+
+
+def test_post_writes_model_then_extract_round_trips(simple_builder):
+    simple = simple_builder.asContainer()
+    payload = ModelD()
+
+    simple.post(payload, "d")
+
+    assert (simple_builder.path / "d.pjson").exists()
+    assert simple.extract("d") == payload
+
+
+def test_post_unknown_name_raises(simple_builder):
+    simple = simple_builder.asContainer()
+
+    with pytest.raises(ValueError, match="write handler not specified"):
+        simple.post(ModelD(), "x")
+
+
+def test_post_io_second_put_keeps_the_same_slot(tmp_path):
+    slot = Simple(path=tmp_path / "rerun.gluedbc")
+
+    slot.postIo("uri.txt", datahandler="txt")
+    slot.postIo("uri.txt", datahandler="txt")
+
+    assert slot.getNames() == ["uri"]
+
+
+def test_post_obj_unknown_name_raises(tmp_path):
+    slot = Simple(path=tmp_path / "empty.gluedbc")
+
+    with pytest.raises(ValueError, match="not found in container"):
+        slot.postObj({"x": 1}, "missing")
+
+
+def test_builder_rejects_a_file_path(tmp_path):
+    path = tmp_path / "not-a-dir"
+    path.write_text("x")
+
+    with pytest.raises(ValueError, match="is not a directory"):
+        Simple(path=path)
