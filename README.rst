@@ -33,7 +33,7 @@ Documentation may be found on the `Read the Docs`_ page.
 
 .. |coverage| image:: https://img.shields.io/endpoint?url=https://pyt3r.github.io/pyswark-lib/coverage.json
     :alt: Coverage
-    :target: `GitHub Actions`_
+    :target: `Coverage report`_
 
 .. |version| image:: https://img.shields.io/pypi/v/pyswark
     :alt: Version
@@ -48,6 +48,7 @@ Documentation may be found on the `Read the Docs`_ page.
 .. links
 
 .. _GitHub Actions: https://github.com/pyt3r/pyswark-lib/actions
+.. _Coverage report: https://pyt3r.github.io/pyswark-lib/coverage/
 .. _PyPI: https://pypi.org/project/pyswark/
 .. _Read the Docs: https://pyswark-lib.readthedocs.io/en/latest/
 
