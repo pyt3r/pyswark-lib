@@ -45,12 +45,12 @@ def fromDict(data: dict[str, Any]) -> PydanticBaseModel:
         raise ValueError(f"model must be a string, got {type(uri).__name__}")
     if not isinstance(contents, dict):
         raise ValueError(f"contents must be an object, got {type(contents).__name__}")
+    impl = None if registry.is_registered(uri) else locate_model(uri)
+    # Importing the module may have just registered the family.
     if registry.is_registered(uri):
         raw_version = contents.get("version")
         version = 0 if raw_version is None else raw_version
         impl = registry.get(uri, version)
-    else:
-        impl = locate_model(uri)
     return impl.model_validate(contents)
 
 

@@ -63,12 +63,12 @@ def pydanticWithATrick1():
     mulder_json_dump = ser_des.toJson( mulder, indent=2 )
     '''
     {
-        "model": "pyswark.examples.ser_des.Character",
-        "contents": {
-            "first": "Fox",
-            "last": "Mulder",
-            "role": "Special Agent"
-        }
+      "model": "pyswark.examples.ser_des.Character",
+      "contents": {
+        "first": "Fox",
+        "last": "Mulder",
+        "role": "Special Agent"
+      }
     }
     '''
 
