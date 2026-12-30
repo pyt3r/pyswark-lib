@@ -20,7 +20,7 @@ def test_extract_from_db_works_on_read_only_dir(tmp_path):
     try:
         hub = gluedb_hub.Hub()
         hub.post(str(uri), name="TEST")
-        sekret = hub.extractFromDb("TEST", "alice")
+        sekret = hub.extract("TEST").extract("alice")
     finally:
         os.chmod(tmp_path, stat.S_IRWXU)
 

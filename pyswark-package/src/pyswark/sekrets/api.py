@@ -19,7 +19,10 @@ Example
 >>> creds = api.get('myusername', 'sgdrive2')
 """
 
-from pyswark.core import io
+import threading
+
+_hub = None
+_lock = threading.Lock()
 
 
 def get( name, protocol=None ):
@@ -43,24 +46,34 @@ def get( name, protocol=None ):
     >>> creds = get('sgdrive2', 'myuser')
     """
     hub = getHub()
-    if protocol is None:
-        return hub.toDb().extract( name )
-    else:
-        return hub.extractFromDb( protocol, name )
+    if protocol is not None:
+        return hub.extract( protocol ).extract( name )
+
+    # Search backwards so a later catalog wins, as it does in hub.combined().
+    for protocol in reversed( hub.names()):
+        catalog = hub.extract( protocol )
+        if name in catalog:
+            return catalog.extract( name )
+    from pyswark.gluedb.db import RecordNotFoundError
+    raise RecordNotFoundError( f"no record named {name!r}" )
 
 
 
 def getHub():
     """
-    Get the central secrets hub.
+    Get the central secrets hub, building it on first use.
 
     Returns
     -------
     Hub
         The hub containing all protocol-specific secret databases.
     """
-    from pyswark.sekrets import hubdata
-    return io.read( f"python://{ hubdata.__name__}.HUB" )
+    global _hub
+    with _lock:
+        if _hub is None:
+            from pyswark.sekrets import hubdata
+            _hub = hubdata.build()
+        return _hub
 
 
 def getDb( protocol ):

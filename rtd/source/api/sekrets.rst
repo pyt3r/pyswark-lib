@@ -30,6 +30,9 @@ Catalog
 .. autoclass:: pyswark.sekrets.db.Db
    :show-inheritance:
 
+.. autoclass:: pyswark.sekrets.hub.Hub
+   :show-inheritance:
+
 Usage Examples
 --------------
 

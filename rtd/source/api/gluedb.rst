@@ -88,8 +88,7 @@ GlueHub Class
 -------------
 
 .. autoclass:: pyswark.gluedb.hub.Hub
-   :members: extract_value, write, getFromDb, postToDb, putToDb, deleteFromDb, extractFromDb, acquireFromDb, mergeToDb, toDb
-   :undoc-members:
+   :members: extract, edit, write, combined, close
    :show-inheritance:
 
 Usage Examples
@@ -206,33 +205,24 @@ Using GlueHub for Multiple Databases
    # Extract a specific database from the hub
    market_db = gluedb_hub.extract('market_data')
 
-Per-Database Helpers
-^^^^^^^^^^^^^^^^^^^^
+Reading and Editing a Catalog in a Hub
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When a hub entry points at a URI (for example, a ``.gluedb`` file), you can
-modify the underlying database and persist changes back to the file using the
-convenience helpers:
+``hub.extract(name)`` returns a catalog for reading. The hub keeps it open and
+reloads the file when it changes. ``with hub.edit(name)`` saves your changes
+once when the block succeeds, whether the catalog is inline or in a file:
 
 .. code-block:: python
 
    from pyswark.gluedb import hub
-   from pyswark.core.models import collection
 
-   gluedb_hub = hub.Hub()
-   gluedb_hub.post('file:./catalog.gluedb', name='catalog')
+   with hub.Hub() as gluedb_hub:
+       gluedb_hub.post('file:./catalog.pjson', name='catalog')
 
-   # Post a new record into the underlying GlueDb and overwrite the file
-   gluedb_hub.postToDb(
-       collection.Dict({'window': 120}),
-       'catalog',
-       name='kwargs_120',
-   )
+       window = gluedb_hub.extract('catalog').extract('window')
 
-   # Merge another GlueDb and persist the merged result
-   from pyswark.gluedb import db as gluedb
+       with gluedb_hub.edit('catalog') as catalog:
+           catalog.put(120, name='window')
+           catalog.merge(other)
 
-   other = gluedb.Db()
-   other.post('extra', 'file:./extra.csv')
-
-   gluedb_hub.mergeToDb(other, 'catalog')
-
+       everything = gluedb_hub.combined()

@@ -1,10 +1,9 @@
 import pandas
 import pytest
 from pyswark.core import io
-from pyswark.core.models import collection
 from pyswark.gluedb import hub as hub_module
-from pyswark.gluedb.db import RecordNotFoundError
-from pyswark.lib.pydantic import base, ser_des
+from pyswark.gluedb.db import Db, RecordNotFoundError
+from pyswark.lib.pydantic import ser_des
 
 from gluedb.helpers import build_db_1, build_db_2, build_hub
 
@@ -33,10 +32,10 @@ def test_extract_returns_a_database_from_a_saved_hub(hub_uri):
     assert db.extract("c") == {"d": 4, "e": 5, "f": 6}
 
 
-def test_to_db_consolidates_every_hub_record(hub_uri):
+def test_combined_consolidates_every_hub_record(hub_uri):
     hub = io.read(hub_uri)
 
-    db = hub.toDb()
+    db = hub.combined()
 
     assert db.names() == ["a", "b", "c", "d"]
 
@@ -68,155 +67,103 @@ def test_put_replaces_a_database_in_the_hub():
     assert hub.extract("db_2").names() == ["a", "b"]
 
 
-def test_post_to_db_persists_to_the_uri(uri_backed_hub):
-    hub, db_uri = uri_backed_hub
-
-    record = hub.postToDb(collection.Dict({"persisted": 42}), "db_1", name="persisted_entry")
-
-    assert record.info.name == "persisted_entry"
-    stored = io.read(db_uri)
-    assert "persisted_entry" in stored.names()
-    assert stored.extract("persisted_entry") == {"persisted": 42}
-
-
-def test_post_to_db_reads_a_name_from_a_plain_dict():
-    hub = build_hub()
-
-    record = hub.postToDb({"name": "from_dict", "uri": "file:///tmp/x"}, "db_1")
-
-    assert record.info.name == "from_dict"
-
-
-def test_post_to_db_requires_a_name():
-    hub = build_hub()
-
-    with pytest.raises(ValueError, match="name"):
-        hub.postToDb(collection.Dict({"x": 1}), "db_1")
-
-
-class NamedValue(base.BaseModel):
-    name: str = "from_obj"
-    x: int = 1
-
-
-def test_post_to_db_takes_the_name_from_the_object():
-    hub = build_hub()
-
-    record = hub.postToDb(NamedValue(), "db_1")
-
-    assert record.info.name == "from_obj"
-    assert hub.extractFromDb("db_1", "from_obj").x == 1
-
-
-def test_post_to_db_updates_an_inline_database():
-    hub = build_hub()
-
-    hub.postToDb(collection.Dict({"x": 1}), "db_1", name="inline_entry")
-
-    assert hub.extractFromDb("db_1", "inline_entry") == {"x": 1}
-
-
-def test_get_from_db_matches_the_underlying_record():
-    hub = build_hub()
-
-    assert hub.getFromDb("db_1", "a").info.name == hub.extract("db_1").get("a").info.name
-
-
-def test_extract_from_db_matches_the_underlying_record():
-    hub = build_hub()
-
-    assert hub.extractFromDb("db_1", "a") == hub.extract("db_1").extract("a")
-
-
-def test_acquire_from_db_matches_the_underlying_record():
-    hub = build_hub()
-
-    assert type(hub.acquireFromDb("db_1", "a")) is type(hub.extract("db_1").get_model("a"))
-
-
-def test_put_to_db_persists_to_the_uri(uri_backed_hub):
-    hub, db_uri = uri_backed_hub
-
-    hub.putToDb(collection.Dict({"a": 100}), "db_1", name="a")
-
-    assert io.read(db_uri).extract("a") == {"a": 100}
-
-
-def test_put_to_db_reads_a_name_from_a_plain_dict():
-    hub = build_hub()
-
-    record = hub.putToDb({"name": "a", "uri": "file:///tmp/x"}, "db_1")
-
-    assert record.to_model().uri == "file:///tmp/x"
-
-
-def test_put_to_db_requires_a_name():
-    hub = build_hub()
-
-    with pytest.raises(ValueError, match="name"):
-        hub.putToDb(collection.Dict({"x": 1}), "db_1")
-
-
-def test_put_to_db_takes_the_name_from_the_object():
-    hub = build_hub()
-
-    hub.putToDb(NamedValue(x=100), "db_1")
-
-    assert hub.extractFromDb("db_1", "from_obj").x == 100
-
-
-def test_put_to_db_updates_an_inline_database():
-    hub = build_hub()
-
-    hub.putToDb(collection.Dict({"a": 100}), "db_1", name="a")
-
-    assert hub.extractFromDb("db_1", "a") == {"a": 100}
-
-
-def test_merge_to_db_updates_an_inline_database():
-    hub = build_hub()
-
-    hub.mergeToDb(build_db_2(), "db_1")
-
-    assert hub.extract("db_1").names() == ["a", "b", "c", "d"]
-
-
-def test_delete_from_db_updates_an_inline_database():
-    hub = build_hub()
-
-    deleted = hub.deleteFromDb("db_1", "b")
-
-    assert deleted is True
-    assert "b" not in hub.extract("db_1").names()
-
-
-def test_delete_from_db_persists_to_the_uri(uri_backed_hub):
-    hub, db_uri = uri_backed_hub
-
-    deleted = hub.deleteFromDb("db_1", "b")
-
-    assert deleted is True
-    assert "b" not in io.read(db_uri).names()
-
-
-def test_delete_from_db_returns_false_for_a_missing_record():
-    hub = build_hub()
-
-    assert hub.deleteFromDb("db_1", "nonexistent") is False
-
-
-def test_merge_to_db_persists_to_the_uri(tmp_path):
-    db_uri = (tmp_path / "db_merged.db").as_uri()
-    io.write(build_db_1(), db_uri)
+@pytest.fixture(params=["inline", "db", "pjson", "json", "yaml"])
+def stored(request, tmp_path):
+    """A hub holding one catalog, and a function that reads what was saved."""
     hub = hub_module.Hub()
-    hub.post(db_uri, name="db_main")
+    if request.param == "inline":
+        hub.post(build_db_1(), name="main")
 
-    hub.mergeToDb(build_db_2(), "db_main")
+        def saved():
+            return hub.get_model("main").names()
+    else:
+        path = tmp_path / f"main.{request.param}"
+        build_db_1().save(path)
+        hub.post(path, name="main")
 
-    assert sorted(io.read(db_uri).names()) == ["a", "b", "c", "d"]
+        def saved():
+            with Db.open(path) as catalog:
+                return catalog.names()
+
+    with hub:
+        yield hub, saved
 
 
-def test_write_writes_a_database_to_the_hub_uri(tmp_path):
+def test_edit_saves_changes_on_success(stored):
+    hub, saved = stored
+
+    with hub.edit("main") as catalog:
+        catalog.post(1, name="c")
+        catalog.delete("a")
+
+    assert saved() == ["b", "c"]
+    assert hub.extract("main").names() == ["b", "c"]
+
+
+def test_failed_edit_discards_changes(stored):
+    hub, saved = stored
+
+    with pytest.raises(RuntimeError):
+        with hub.edit("main") as catalog:
+            catalog.post(1, name="c")
+            raise RuntimeError
+
+    assert saved() == ["a", "b"]
+    assert hub.extract("main").names() == ["a", "b"]
+
+
+def test_extract_reuses_an_opened_catalog(stored):
+    hub, _ = stored
+
+    assert hub.extract("main") is hub.extract("main")
+
+
+def test_extract_reopens_a_catalog_the_caller_closed(stored):
+    hub, _ = stored
+    hub.extract("main").close()
+
+    assert hub.extract("main").names() == ["a", "b"]
+
+
+def test_close_releases_opened_catalogs(stored):
+    hub, _ = stored
+    catalog = hub.extract("main")
+
+    hub.close()
+
+    assert catalog._store is None
+
+
+@pytest.mark.parametrize("filename", ["c.db", "c.pjson", "c.json"])
+def test_extract_reloads_a_changed_file(tmp_path, filename):
+    path = tmp_path / filename
+    build_db_1().save(path)
+    with hub_module.Hub() as hub:
+        hub.post(path, name="main")
+        hub.extract("main")
+
+        build_db_2().save(path, overwrite=True)
+
+        assert hub.extract("main").names() == ["c", "d"]
+
+
+def test_edit_saves_a_flat_file_once(tmp_path, monkeypatch):
+    path = tmp_path / "c.pjson"
+    build_db_1().save(path)
+    hub = hub_module.Hub()
+    hub.post(path, name="main")
+    writes = []
+    original = io.write
+    monkeypatch.setattr(io, "write", lambda *a, **kw: (writes.append(a), original(*a, **kw)))
+
+    with hub.edit("main") as catalog:
+        catalog.post(1, name="c")
+        catalog.post(2, name="d")
+
+    assert len(writes) == 1
+
+
+def test_write_saves_a_database_to_the_hub_uri(tmp_path):
     path = tmp_path / "loaded.pjson"
     hub = hub_module.Hub()
     hub.post(path.as_uri(), name="db_1")
@@ -226,39 +173,9 @@ def test_write_writes_a_database_to_the_hub_uri(tmp_path):
     assert io.read(path.as_uri()).names() == ["a", "b"]
 
 
-def test_post_to_db_persists_an_in_memory_uri(tmp_path):
-    path = tmp_path / "db_1.pjson"
-    io.write(build_db_1(), path.as_uri())
-    hub = hub_module.Hub()
-    hub.post(path.as_uri(), name="db_1")
-
-    hub.postToDb(collection.Dict({"persisted": 42}), "db_1", name="persisted_entry")
-
-    assert io.read(path.as_uri()).extract("persisted_entry") == {"persisted": 42}
-
-
-def test_get_from_db_rejects_a_non_database_entry(tmp_path):
-    csv_path = tmp_path / "rows.csv"
-    pandas.DataFrame({"a": [1]}).to_csv(csv_path, index=False)
-    hub = hub_module.Hub()
-    hub.post(csv_path.as_uri(), name="rows")
-
-    with pytest.raises(TypeError, match="Expected Db from hub entry"):
-        hub.getFromDb("rows", "a")
-
-
 def test_write_rejects_a_non_db():
-    hub = hub_module.Hub()
-
     with pytest.raises(TypeError, match="Expected type"):
-        hub.write("not-a-db", name="bad")
-
-
-def test_merge_to_db_rejects_a_non_db():
-    hub = build_hub()
-
-    with pytest.raises(TypeError, match="mergeToDb expects otherDb to be a GlueDb"):
-        hub.mergeToDb("not-a-db", "db_1")
+        hub_module.Hub().write("not-a-db", name="bad")
 
 
 def test_extract_rejects_a_hub_entry_that_is_not_a_database(tmp_path):
@@ -273,4 +190,9 @@ def test_extract_rejects_a_hub_entry_that_is_not_a_database(tmp_path):
 
 def test_unknown_hub_entry_raises_record_not_found():
     with pytest.raises(RecordNotFoundError, match="missing"):
-        build_hub().getFromDb("missing", "a")
+        build_hub().extract("missing")
+
+
+def test_to_db_is_a_deprecated_alias():
+    with pytest.warns(DeprecationWarning, match="combined"):
+        assert build_hub().toDb().names() == ["a", "b", "c", "d"]
