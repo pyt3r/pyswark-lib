@@ -74,7 +74,6 @@ Create and use data catalogs:
 .. code-block:: python
 
    from pyswark.core import io
-   from pyswark.core.models import collection
 
    # Connect to existing catalog
    db = io.read('pyswark://data/sma-example.pjson')
@@ -89,7 +88,7 @@ Create and use data catalogs:
    from pyswark.gluedb import db
    new_db = db.Db()
    new_db.post('file:./ohlc-jpm.csv.gz', name='JPM')
-   new_db.post(collection.Dict({'window': 60}), name='kwargs')
+   new_db.post({'window': 60}, name='kwargs')
 
    # Extract from a new catalog
    new_jpm_data = new_db.extract('JPM')
@@ -103,19 +102,19 @@ Create and use data catalogs:
 4. Persistence with Db.open
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``Db.open()`` opens a SQLite catalog file and creates it when it is missing.
-Each write is saved immediately:
+``Db.open()`` opens a ``.db``, ``.pjson``, ``.json``, or ``.yaml`` catalog and
+creates it when it is missing. A SQLite ``.db`` catalog saves each write
+immediately, and the other formats are written by ``db.save()``:
 
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
-   from pyswark.core.models import wrap
 
-   with Db.open('catalog.gluedb') as db:
+   with Db.open('catalog.db') as db:
        db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
-       db.post(wrap({'window': 60}), name='kwargs')
+       db.post({'window': 60}, name='kwargs')
 
-   with Db.open('catalog.gluedb') as db:
+   with Db.open('catalog.db') as db:
        print(db.names())  # ['JPM', 'kwargs']
 
 5. Time Series with DatetimeList and TsVector
@@ -167,7 +166,7 @@ Orchestrate multi-step computations with ``StepModel``, ``Workflow``, and
    from pyswark.workflow.step.model import StepModel
    from pyswark.workflow.step import Step
    from pyswark.workflow.workflow import Workflow
-   from pyswark.workflow.container import builder
+   from pyswark.workflow.container.workflow import WorkflowContainer
    from pyswark.workflow.executable.executable import Executable
 
    class AddModel(StepModel):
@@ -187,13 +186,12 @@ Orchestrate multi-step computations with ``StepModel``, ``Workflow``, and
       Step(model=MultiplyModel, inputs={'sum': 'c', 'z': 'factor'}, outputs={'product': 'final'}),
    ])
 
-   container = builder.Workflow(path='./add-multiply.gluedbc')
-   container.postInput('x.pjson', Int(2))
-   container.postInput('y.pjson', Int(3))
-   container.postInput('z.pjson', Int(4))
-   container.postOutput('sum.pjson')
-   container.postOutput('final.pjson')
-   container.postWorkflow(workflow)
+   container = WorkflowContainer.create('./add-multiply.gluedbc', workflow)
+   container.add_input('x.pjson', Int(2))
+   container.add_input('y.pjson', Int(3))
+   container.add_input('z.pjson', Int(4))
+   container.add_output('sum.pjson')
+   container.add_output('final.pjson')
 
    Executable(path=container.path).run()
    print(Executable(path=container.path).extractState(['final']))

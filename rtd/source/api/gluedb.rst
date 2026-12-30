@@ -16,16 +16,78 @@ GlueDb Class
 ------------
 
 .. autoclass:: pyswark.gluedb.db.Db
-   :members: extract, load, acquire
-   :undoc-members:
+   :members: write
    :show-inheritance:
+
+Looking up an unknown name raises ``RecordNotFoundError``, a ``KeyError``.
+``write`` sends data to a record's linked location and raises ``TypeError``
+for an inline record. Wrap a value with ``pyswark.core.models.wrap`` to store
+text that looks like a path, such as ``"notes.txt"``, inline. The old names
+``acquire`` and ``load`` still work with a deprecation warning.
+
+IoModel
+-------
+
+.. autoclass:: pyswark.gluedb.models.iomodel.IoModel
+   :members: read, write, exists, delete
+
+Links saved with the old ``datahandler``, ``kw``, and ``*Write`` fields still
+load.
+
+Subclassing
+-----------
+
+.. autoclass:: pyswark.gluedb.db.Base
+   :members: extract_value, get_model, extract
+
+``pyswark.sekrets.db.Db`` is a complete subclass. It accepts only secrets and
+builds a generic one from plain input:
+
+.. code-block:: python
+
+   from pyswark.gluedb import db
+   from pyswark.sekrets.models import base, generic
+
+
+   class Db(db.Base):
+       allowed_models = base.Sekret
+       default_model = generic.Sekret
+
+Override a hook only when these settings are not enough:
+
+.. code-block:: python
+
+   from pyswark.gluedb.db import Base
+   from pyswark.lib.pydantic import base
+
+
+   class Ticker(base.BaseModel):
+       symbol: str
+
+
+   class Tickers(Base):
+       allowed_models = Ticker
+
+       def to_model(self, obj):
+           return obj if isinstance(obj, Ticker) else Ticker(symbol=obj)
+
+       def default_name(self, obj):
+           return obj.symbol if isinstance(obj, Ticker) else obj
+
+       def resolve_name(self, name):
+           return name.upper()
+
+       def extract_value(self, model):
+           return model.symbol
+
+A model outside ``allowed_models`` raises ``ModelNotAllowedError``. An
+explicit ``name=`` wins over ``default_name``.
 
 GlueHub Class
 -------------
 
 .. autoclass:: pyswark.gluedb.hub.Hub
-   :members: extract, load, getFromDb, postToDb, putToDb, deleteFromDb, extractFromDb, acquireFromDb, mergeToDb, toDb
-   :undoc-members:
+   :members: extract, edit, write, combined, close
    :show-inheritance:
 
 Usage Examples
@@ -38,8 +100,8 @@ Connecting to an Existing GlueDb
 
    from pyswark.core import io
 
-   # Connect to a .gluedb file
-   db = io.read('file:./sma-example.pjson')
+   # Connect to a .gluedb file, which may hold SQLite or JSON
+   db = io.read('pyswark://data/sma-example.gluedb')
 
    # View available records
    print(db.names())  # ['JPM', 'BAC', 'kwargs']
@@ -54,7 +116,6 @@ Creating a New GlueDb
 .. code-block:: python
 
    from pyswark.gluedb import db
-   from pyswark.core.models import collection
    from pyswark.core import io
 
    # Create a new empty database
@@ -65,41 +126,51 @@ Creating a New GlueDb
    db.post('file:./ohlc-bac.csv.gz', name='BAC')
 
    # Post inline data (dict, list, etc.). Signature: db.post(obj, name=...)
-   db.post(collection.Dict({
-       'window': 60,
-       'method': 'rolling',
-   }), name='config')
+   db.post({'window': 60, 'method': 'rolling'}, name='config')
 
    print(db.names())  # ['JPM', 'BAC', 'config']
 
    # Save the database
    io.write(db, 'file:./my-analysis.pjson')
 
-Persisting with Db.open
-^^^^^^^^^^^^^^^^^^^^^^^
+Opening and Saving
+^^^^^^^^^^^^^^^^^^
 
-``Db.open()`` opens a SQLite catalog file and creates it when it is missing.
-Each write is saved immediately:
+``Db.open()`` picks the format from the extension and starts an empty catalog
+when the file is missing:
+
+- ``.db`` is SQLite. Every write is saved immediately.
+- ``.pjson`` keeps every record's type and timestamps.
+- ``.json`` and ``.yaml`` hold a plain ``{name: value}`` mapping. An entry
+  with a ``uri`` key is a link.
+- ``.gluedb`` may be SQLite or typed JSON.
+
+Flat files load into memory, and ``save()`` writes them back:
 
 .. code-block:: python
 
    from pyswark.gluedb.db import Db
-   from pyswark.core.models import wrap
 
-   with Db.open('catalog.gluedb') as db:
-       db.post('pyswark://data/ohlc-jpm.csv.gz', name='JPM')
-       db.post(wrap({'window': 60}), name='kwargs')
+   with Db.open('prices.json') as db:
+       db.put(60, name='window')
+       db.put({'uri': 'prices.csv'}, name='prices')
+       db.query(where={'name_prefix': 'win'})
+       db.save()               # back to prices.json
+       db.save('prices.db')    # copy to SQLite
 
-   with Db.open('catalog.gluedb') as db:
-       print(db.names())  # ['JPM', 'kwargs']
+Replacing a different existing file needs ``overwrite=True``. Saving to a
+plain format raises ``TypeError`` when a value would lose its type, unless you
+pass ``format='pjson'``. ``Db.from_dict`` and ``db.to_dict`` convert the same
+mapping in memory. ``open`` restores the subclass that saved a ``.db`` or
+``.pjson`` file.
 
 Group several writes so they succeed or fail together:
 
 .. code-block:: python
 
-   with Db.open('catalog.gluedb') as db:
+   with Db.open('catalog.db') as db:
        with db.transaction():
-           db.put(wrap({'window': 30}), name='kwargs')
+           db.put({'window': 30}, name='kwargs')
            db.delete('JPM')
 
 Merging Databases
@@ -133,33 +204,50 @@ Using GlueHub for Multiple Databases
    # Extract a specific database from the hub
    market_db = gluedb_hub.extract('market_data')
 
-Per-Database Helpers
-^^^^^^^^^^^^^^^^^^^^
+Reading and Editing a Catalog in a Hub
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When a hub entry points at a URI (for example, a ``.gluedb`` file), you can
-modify the underlying database and persist changes back to the file using the
-convenience helpers:
+``hub.extract(name)`` returns a catalog for reading. The hub keeps it open and
+reloads the file when it changes. ``with hub.edit(name)`` saves your changes
+once when the block succeeds, whether the catalog is inline or in a file:
 
 .. code-block:: python
 
    from pyswark.gluedb import hub
-   from pyswark.core.models import collection
 
-   gluedb_hub = hub.Hub()
-   gluedb_hub.post('file:./catalog.gluedb', name='catalog')
+   with hub.Hub() as gluedb_hub:
+       gluedb_hub.post('file:./catalog.pjson', name='catalog')
 
-   # Post a new record into the underlying GlueDb and overwrite the file
-   gluedb_hub.postToDb(
-       collection.Dict({'window': 120}),
-       'catalog',
-       name='kwargs_120',
-   )
+       window = gluedb_hub.extract('catalog').extract('window')
 
-   # Merge another GlueDb and persist the merged result
-   from pyswark.gluedb import db as gluedb
+       with gluedb_hub.edit('catalog') as catalog:
+           catalog.put(120, name='window')
+           catalog.merge(other)
 
-   other = gluedb.Db()
-   other.post('extra', 'file:./extra.csv')
+       everything = gluedb_hub.combined()
 
-   gluedb_hub.mergeToDb(other, 'catalog')
+Containers
+----------
 
+A container is a directory of named files. ``create`` makes one, ``add_slot``
+declares a file, and ``post`` and ``extract`` write and read its value:
+
+.. code-block:: python
+
+   from pyswark.gluedb.container import SimpleContainer
+
+   with SimpleContainer.create('results.gluedbc') as results:
+       results.add_slot('summary.json', {'rows': 10})
+       results.add_slots(['a.json', 'b.json'])
+       results.post({'x': 1}, 'a')
+
+       print(results.names(), results.extract('summary'), results.slot_path('a'))
+
+.. autoclass:: pyswark.gluedb.container.simple.SimpleContainer
+   :members: add_slot, add_slots, names, extract, post
+
+.. autoclass:: pyswark.gluedb.container.base.BaseContainer
+   :members: create, names, extract, post
+
+.. autoclass:: pyswark.gluedb.container.base.Base
+   :members: slot_path, close, tear_down, tree

@@ -224,7 +224,9 @@ host ends in a known top-level domain, as in ``example.com/docs``.
 Database Models
 ^^^^^^^^^^^^^^^
 
-``Db`` is a catalog of named records, held in memory or in a SQLite file.
+``Db`` is a catalog of named records, held in memory or in a file. ``Db.open``
+and ``db.save`` handle SQLite (``.db``), typed JSON (``.pjson``), and plain
+``.json`` and ``.yaml``. See :doc:`gluedb` for the details.
 
 .. code-block:: python
 
@@ -251,12 +253,14 @@ Database Models
 
 ``put`` updates an existing record in place, keeping its ``id`` and
 ``date_created``. Posting a duplicate name raises ``DuplicateRecordError``.
-Subclasses set ``allowed_models`` to restrict what they store and override
-``_to_record`` to accept other inputs. Older method names such as
+``post_many`` and ``put_many`` write their records in one batch.
+Subclasses set ``allowed_models`` and ``default_model`` and can override
+``to_model``, ``default_name``, and ``resolve_name``. See :doc:`gluedb` for an
+example. Older method names such as
 ``getNames`` and ``openCatalog`` still work with a deprecation warning.
 
 .. automodule:: pyswark.core.models.db
-   :members: Db, Page, CatalogError, DuplicateRecordError, InvalidCatalogError
+   :members: Db, Page, CatalogError, DuplicateRecordError, RecordNotFoundError, ModelNotAllowedError, InvalidCatalogError
    :exclude-members: getByName, deleteByName, getNames, dispose, materializeInMemory, openCatalog, connect, getAll, postAll, getNameList, latestNameInGroup
    :undoc-members:
 

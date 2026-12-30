@@ -1,85 +1,113 @@
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Optional
+"""A link to data stored outside a catalog."""
 
-from pydantic import Field, field_validator
+from __future__ import annotations
 
-from pyswark.core import io
+import os
+from typing import Any
+
+from pydantic import Field, field_validator, model_validator
+
+from pyswark.core import _compat, io
 from pyswark.core.io import _legacy
+from pyswark.core.models.uri import Uri
 from pyswark.lib.pydantic import base
 
+_LEGACY_READ = ("datahandler", "kw")
+_LEGACY_WRITE = ("uriWrite", "datahandlerWrite", "kwWrite")
 
-@dataclass(frozen=True)
-class _Handle:
-    """One side of an :class:`IoModel`, bound to its URI and format."""
+
+def _empty(value: Any) -> bool:
+    return not value
+
+
+def _text(uri: Any) -> Any:
+    if isinstance(uri, os.PathLike):
+        return os.fspath(uri)
+    return str(uri) if isinstance(uri, Uri) else uri
+
+
+def _upgrade(data: dict) -> dict:
+    """Translate the field names saved by older versions."""
+    if not any(key in data for key in (*_LEGACY_READ, *_LEGACY_WRITE)):
+        return data
+    data = dict(data)
+    handler, kw = (data.pop(key, None) for key in _LEGACY_READ)
+    write_uri, write_handler, write_kw = (data.pop(key, None) for key in _LEGACY_WRITE)
+    if "uri" not in data:
+        return data
+    uri, fmt, options, transport = _legacy.split(_text(data["uri"]), handler, kw)
+    data["uri"] = uri
+    for key, value in (("format", fmt), ("options", options), ("transport", transport)):
+        if value:
+            data.setdefault(key, value)
+    if write_uri or write_handler or write_kw:
+        data["target"] = {
+            "uri": _text(write_uri) if write_uri else uri,
+            "format": write_handler or fmt,
+            "options": dict(write_kw or {}),
+        }
+    return data
+
+
+class IoModel(base.BaseModel):
+    """Where a piece of data lives and how to read and write it.
+
+    >>> link = IoModel(uri="pyswark://data/df.csv")
+    >>> link.model_dump()
+    {'uri': 'pyswark://data/df.csv'}
+    """
 
     uri: str
-    format: str | None
-    options: dict = field(default_factory=dict)
+    """Location of the data."""
+    format: str | None = Field(default=None, exclude_if=_empty)
+    """Format name. By default the extension decides."""
+    options: dict[str, Any] = Field(default_factory=dict, exclude_if=_empty)
+    """Options for the format's decoder and encoder."""
+    transport: dict[str, Any] = Field(default_factory=dict, exclude_if=_empty)
+    """Options for reaching the data, such as HTTP headers."""
+    target: IoModel | None = Field(default=None, exclude_if=_empty)
+    """Separate location, format, and options for writes."""
 
-    def read(self, **options: Any):
-        return _legacy.read(self.uri, self.format, {**self.options, **options})
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade(cls, data: Any) -> Any:
+        return _upgrade(data) if isinstance(data, dict) else data
 
-    def write(self, data, **options: Any):
-        return _legacy.write(data, self.uri, self.format, {**self.options, **options})
+    @field_validator("uri", mode="before")
+    @classmethod
+    def _uri(cls, uri: Any) -> Any:
+        return _text(uri)
+
+    @field_validator("target", mode="before")
+    @classmethod
+    def _target(cls, target: Any) -> Any:
+        target = _text(target)
+        return {"uri": target} if isinstance(target, str) else target
+
+    def read(self, **options: Any) -> Any:
+        """Read the data. Extra *options* override the stored ones."""
+        if self.format == "string":  # inline text saved by older versions
+            return io.parse(self.uri)
+        _legacy.load_fetcher(self.transport)
+        return io.read(
+            self.uri, format=self.format, transport=self.transport, **{**self.options, **options}
+        )
+
+    def write(self, data: Any, *, overwrite: bool | None = None, **options: Any) -> None:
+        """Write *data* to ``target``, or to ``uri`` when there is no target."""
+        dest = self.target or self
+        merged = {**dest.options, **options}
+        if overwrite is not None:
+            merged["overwrite"] = overwrite
+        io.write(data, dest.uri, format=dest.format, **merged)
 
     def exists(self) -> bool:
+        """Return whether the data exists."""
         return io.exists(self.uri)
 
     def delete(self) -> None:
+        """Delete the data."""
         io.delete(self.uri)
 
-
-class IoModel( base.BaseModel ):
-    """
-    Contents model for GlueDb records.
-
-    Defines how data is extracted (read) and loaded (written) for a
-    GlueDb record. Supports separate configurations for reading and
-    writing operations. ``datahandler`` names a :mod:`pyswark.core.io` format.
-    """
-
-    # for extracting (reading)
-    uri              : str
-    datahandler      : Optional[ str ] = ""
-    kw               : Optional[ dict ] = Field( default_factory=lambda: {})
-
-    # for loading (writing)
-    uriWrite         : Optional[ str ] = ""
-    datahandlerWrite : Optional[ str ] = ""
-    kwWrite          : Optional[ dict ] = Field( default_factory=lambda: {})
-
-    @field_validator( 'uri', mode='before' )
-    def _uri( cls, uri ):
-        if isinstance( uri, Path ):
-            return str( uri )
-        return uri
-
-    @classmethod
-    def fromArgs( cls, uri, datahandler="", kw=None, uriWrite="", datahandlerWrite="", kwWrite=None ):
-        """ create the model from args """
-        return cls( uri=uri, datahandler=datahandler, kw=kw or {}, uriWrite=uriWrite, datahandlerWrite=datahandlerWrite, kwWrite=kwWrite or {})
-
-    def extract( self ):
-        return self.acquireExtract().read()
-
-    def read( self ):
-        return self.extract()
-
-    def write( self, data, **kwargs ):
-        return self.acquireExtract().write( data, **kwargs )
-
-    def load( self, data, **kwargs ):
-        """ the L in ETL - loads the contents into a system """
-        return _legacy.write(
-            data,
-            self.uriWrite or self.uri,
-            self.datahandlerWrite or self.datahandler,
-            { **( self.kwWrite or {}), **kwargs },
-        )
-
-    def acquireExtract( self ):
-        return _Handle( self.uri, self.datahandler, dict( self.kw or {}))
-
-    def acquireLoad( self ):
-        return _Handle( str( self.uriWrite or self.uri ), self.datahandlerWrite or self.datahandler )
+    extract = _compat.forward("read", "extract")
+    load = _compat.forward("write", "load")

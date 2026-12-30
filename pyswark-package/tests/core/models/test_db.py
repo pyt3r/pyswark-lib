@@ -1,6 +1,6 @@
 import enum
 import json
-from unittest.mock import patch
+import sqlite3
 
 import pytest
 from pyswark.core import io
@@ -8,7 +8,7 @@ from pyswark.core.models import body, info, primitive, record
 from pyswark.core.models.db import Db, DuplicateRecordError, InvalidCatalogError
 from pyswark.lib.pydantic import base
 from sqlalchemy import event
-from sqlmodel import Session
+from sqlalchemy.engine import Engine
 
 
 class Ticker(base.BaseModel):
@@ -158,9 +158,16 @@ def test_put_without_a_name_uses_the_record_name(db):
 def test_failed_put_keeps_the_original_record(db):
     db.post(MSFT, name="MSFT")
 
-    with patch.object(Session, "flush", side_effect=RuntimeError("boom")):
+    def fail_late(conn, cursor, statement, *args):
+        if statement.startswith("UPDATE infosqlmodel"):
+            raise RuntimeError("boom")
+
+    event.listen(Engine, "before_cursor_execute", fail_late)
+    try:
         with pytest.raises(RuntimeError, match="boom"):
             db.put(MSFT_SHORT, name="MSFT")
+    finally:
+        event.remove(Engine, "before_cursor_execute", fail_late)
 
     assert db.get("MSFT").to_model() == MSFT
 
@@ -304,25 +311,120 @@ def test_legacy_fields_are_ignored_when_loading():
     "copy",
     [
         lambda db: Db(records=db.records),
-        lambda db: db.to_memory(),
+        lambda db: _bulk(db.records),
     ],
-    ids=["seed", "to-memory"],
+    ids=["seed", "post-many"],
 )
 def test_bulk_writes_commit_once(db, copy):
     _seed(db, ["a", "b", "c"])
-    commits = []
+    commits, writes = [], []
 
-    def count(session):
-        commits.append(session)
+    def watch(conn, cursor, statement, *args):
+        if statement.startswith("INSERT"):
+            writes.append(conn)
 
-    event.listen(Session, "after_commit", count)
+    def count(conn):
+        if conn in writes:
+            commits.append(conn)
+            writes.clear()
+
+    event.listen(Engine, "before_cursor_execute", watch)
+    event.listen(Engine, "commit", count)
     try:
         copied = copy(db)
     finally:
-        event.remove(Session, "after_commit", count)
+        event.remove(Engine, "commit", count)
+        event.remove(Engine, "before_cursor_execute", watch)
 
     assert copied.names() == ["a", "b", "c"]
     assert len(commits) == 1
+
+
+def _bulk(records):
+    catalog = Db()
+    catalog.post_many(records)
+    return catalog
+
+
+def test_put_many_keeps_the_last_value_for_a_repeated_name(db):
+    results = db.put_many([_named("a", AAPL), _named("b"), _named("a", MSFT)])
+
+    assert db.names() == ["a", "b"]
+    assert db.get("a").to_model() == MSFT
+    assert results[0] == results[2] == db.get("a")
+
+
+def test_post_many_names_the_duplicate(db):
+    _seed(db, ["taken"])
+
+    with pytest.raises(DuplicateRecordError, match="taken"):
+        db.post_many([_named("free"), _named("taken")])
+
+    assert db.names() == ["taken"]
+
+
+def test_to_memory_inside_a_transaction_includes_pending_writes(db):
+    with db.transaction():
+        db.post(AAPL, name="a")
+        copy = db.to_memory()
+
+    assert copy.names() == ["a"]
+
+
+LEGACY_SCHEMA = """
+CREATE TABLE bodysqlmodel (id INTEGER NOT NULL, model VARCHAR NOT NULL,
+    contents VARCHAR NOT NULL, version INTEGER, PRIMARY KEY (id));
+CREATE TABLE infosqlmodel (id INTEGER NOT NULL, name VARCHAR NOT NULL,
+    date_created DATETIME NOT NULL, date_modified DATETIME NOT NULL, PRIMARY KEY (id));
+CREATE INDEX ix_infosqlmodel_date_created ON infosqlmodel (date_created);
+CREATE INDEX ix_infosqlmodel_date_modified ON infosqlmodel (date_modified);
+CREATE UNIQUE INDEX ix_infosqlmodel_name ON infosqlmodel (name);
+CREATE TABLE recordsqlmodel (id INTEGER NOT NULL, info_id INTEGER, body_id INTEGER,
+    PRIMARY KEY (id), FOREIGN KEY(info_id) REFERENCES infosqlmodel (id),
+    FOREIGN KEY(body_id) REFERENCES bodysqlmodel (id));
+INSERT INTO infosqlmodel VALUES (5, 'window', '2025-01-02 03:04:05.000000',
+    '2025-01-02 03:04:05.000000');
+INSERT INTO bodysqlmodel VALUES (7, 'pyswark.core.models.primitive.Int', '{"inputs": 60}', NULL);
+INSERT INTO recordsqlmodel VALUES (3, 5, 7);
+"""
+
+
+@pytest.fixture
+def legacy_file(tmp_path):
+    path = tmp_path / "legacy.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(LEGACY_SCHEMA)
+    conn.close()
+    return path
+
+
+def test_catalog_written_by_sqlmodel_still_opens(legacy_file):
+    with Db.open(legacy_file) as catalog:
+        found = catalog.get("window")
+        updated = catalog.put(primitive.Int(30), name="window")
+        added = catalog.post(primitive.Int(1), name="one")
+
+    assert (found.id, found.info.date_created.year, found.to_model().value) == (3, 2025, 60)
+    assert updated.id == 3
+    assert added.id == 4
+
+
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        ("DELETE FROM infosqlmodel", "missing info"),
+        ("DELETE FROM bodysqlmodel", "missing body"),
+    ],
+)
+def test_reading_a_damaged_record_reports_the_missing_part(legacy_file, damage, message):
+    conn = sqlite3.connect(legacy_file)
+    conn.execute(damage)
+    conn.commit()
+    conn.close()
+
+    with Db.open(legacy_file) as catalog:
+        with pytest.raises(ValueError, match=message):
+            catalog.records
 
 
 def test_deprecated_names_still_work(tmp_path):

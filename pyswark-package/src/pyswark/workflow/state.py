@@ -166,11 +166,13 @@ class StateFromContainer( Interface ):
         )
 
     def getNames( self ) -> list[ str ]:
-        names = self.slot_names if self.slot_names is not None else self.backend.getNames()
+        names = self.slot_names if self.slot_names is not None else self.backend.names()
         return sorted( names )
 
     def __contains__( self, name: str ):
-        return name in self.getNames()
+        if self.slot_names is not None:
+            return name in self.slot_names
+        return name in self.backend
 
     def filter( self, names: list[ str ]):
         allowed = set( self.getNames( ))

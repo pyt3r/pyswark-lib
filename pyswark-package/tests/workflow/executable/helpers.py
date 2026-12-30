@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from pyswark.lib.pydantic import base
-from pyswark.workflow.container import builder
+from pyswark.workflow.container.workflow import WorkflowContainer
 from pyswark.workflow.step import Step
 from pyswark.workflow.step.model import StepModel
 from pyswark.workflow.test_support import RaisingStepModel
@@ -44,11 +44,11 @@ def buildFailingExecutableContainer(parent):
             )
         ]
     )
-    workflow = builder.Workflow(path=parent / "failing-workflow.gluedbc")
-    workflow.postInput("a.json", {"key": "a", "v": 1})
-    workflow.postInput("b.json", {"key": "b", "v": 2})
-    workflow.postOutput("d.pjson")
-    workflow.postWorkflow(workflow_obj)
+    workflow = WorkflowContainer.create(parent / "failing-workflow.gluedbc")
+    workflow.add_input("a.json", {"key": "a", "v": 1})
+    workflow.add_input("b.json", {"key": "b", "v": 2})
+    workflow.add_output("d.pjson")
+    workflow.set_workflow(workflow_obj)
     return workflow.path
 
 
@@ -63,11 +63,11 @@ def buildExecutableContainer(parent):
             )
         ]
     )
-    workflow = builder.Workflow(path=parent / "example-workflow.gluedbc")
-    workflow.postInput("a.json", {"key": "a", "v": 1825})
-    workflow.postInput("b.json", {"key": "b", "v": 410})
-    workflow.postOutput("d.pjson")
-    workflow.postWorkflow(workflow_obj)
+    workflow = WorkflowContainer.create(parent / "example-workflow.gluedbc")
+    workflow.add_input("a.json", {"key": "a", "v": 1825})
+    workflow.add_input("b.json", {"key": "b", "v": 410})
+    workflow.add_output("d.pjson")
+    workflow.set_workflow(workflow_obj)
     return workflow.path
 
 
@@ -82,9 +82,9 @@ def buildCacheableExecutableContainer(parent):
             )
         ],
     )
-    workflow = builder.Workflow(path=parent / "cacheable-workflow.gluedbc")
-    workflow.postInput("a.pjson", InputV(key="a", v=1825))
-    workflow.postInput("b.pjson", InputV(key="b", v=410))
-    workflow.postOutput("d.pjson")
-    workflow.postWorkflow(workflow_obj)
+    workflow = WorkflowContainer.create(parent / "cacheable-workflow.gluedbc")
+    workflow.add_input("a.pjson", InputV(key="a", v=1825))
+    workflow.add_input("b.pjson", InputV(key="b", v=410))
+    workflow.add_output("d.pjson")
+    workflow.set_workflow(workflow_obj)
     return workflow.path

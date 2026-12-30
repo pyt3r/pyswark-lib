@@ -59,7 +59,7 @@ description: Mr. Potato Head - Detachable parts, detachable heart
 def test_acquire_and_extract_return_stored_sekrets(toy_settings):
     db, _ = toy_settings
 
-    woody = db.acquire("woody")
+    woody = db.get_model("woody")
     buzz = db.extract("buzz")
 
     assert woody.sekret == "theres_a_snake_in_my_boot"
@@ -108,3 +108,25 @@ def test_sekret_returns_generic_model_class():
     klass = api.sekret("generic")
 
     assert (klass.__module__, klass.__name__) == (Sekret.__module__, Sekret.__name__)
+
+
+def test_get_without_protocol_prefers_the_later_catalog(mocked_hub):
+    later = api.Db()
+    later.post({"sekret": "later"}, name="buzz")
+    mocked_hub.post(later, name="LATER")
+
+    assert api.get("buzz")["sekret"] == "later"
+
+
+def test_get_unknown_name_raises_key_error(mocked_hub):
+    with pytest.raises(KeyError, match="nobody"):
+        api.get("nobody")
+
+
+def test_get_hub_builds_once_on_first_use(monkeypatch):
+    monkeypatch.setattr(api, "_hub", None)
+
+    hub = api.getHub()
+
+    assert api.getHub() is hub
+    assert "GDRIVE2" in hub

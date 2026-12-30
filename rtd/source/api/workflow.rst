@@ -94,3 +94,17 @@ and maps state names to model field names.
 
 Versioned families declare ``__VERSION__`` on each implementation.
 ``Step.modelVersion`` selects a registered version; ``None`` uses the latest.
+
+Containers
+----------
+
+``WorkflowContainer.create`` builds the directory layout for a workflow run.
+
+.. autoclass:: pyswark.workflow.container.workflow.WorkflowContainer
+   :members: create, set_workflow, add_input, add_output, add_schema_slots
+
+.. autoclass:: pyswark.workflow.container.state.StateContainer
+   :members: add_input, add_output, add_schema_slots, ensure_output_slots
+
+.. autoclass:: pyswark.workflow.container.frames.FramesContainer
+   :members: ensure_frame_slots

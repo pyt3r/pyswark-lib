@@ -29,50 +29,24 @@ def test_extract_resolves_settings_alias(as_keyword):
     assert extracted_alias.extract("alice") == extracted_canonical.extract("alice")
 
 
-def test_get_extract_acquire_from_db_resolve_alias():
-    hub = _hub_with_gdrive2()
-    canonical = Settings.GDRIVE2.name
-    alias = "gdrive2"
-
-    rec_direct = hub.getFromDb(canonical, "alice")
-    rec_alias = hub.getFromDb(alias, "alice")
-
-    assert rec_alias.info.name == rec_direct.info.name
-    assert rec_alias.body.model == rec_direct.body.model
-    assert rec_alias.body.contents == rec_direct.body.contents
-    assert hub.extractFromDb(alias, "alice") == hub.extractFromDb(canonical, "alice")
-    assert type(hub.acquireFromDb(alias, "alice")) is type(hub.acquireFromDb(canonical, "alice"))
-
-
-def test_delete_from_db_resolves_alias_and_deletes():
+def test_lookups_and_edits_resolve_alias():
     hub = _hub_with_gdrive2()
 
-    deleted = hub.deleteFromDb("gdrive2", "alice", overwrite=False)
+    with hub.edit("gdrive2") as db:
+        db.post({"sekret": "carol"}, name="carol")
 
-    assert deleted is True
+    assert "gdrive2" in hub
+    assert hub.get("gdrive2").info.name == Settings.GDRIVE2.name
+    assert hub.extract("GDRIVE2").names() == ["alice", "carol"]
 
 
-def test_load_resolves_settings_alias():
+def test_write_resolves_settings_alias(tmp_path):
     hub = sekrets_hub.Hub()
     db = sekrets_db.Db()
     db.post(generic_model.Sekret(sekret="s"), name="alice")
-    hub.post(sekrets_db.Db(), name=Settings.GDRIVE2.name)
+    hub.post(tmp_path / "gdrive2.pjson", name=Settings.GDRIVE2.name)
 
-    hub.load(db, "gdrive2")
+    hub.write(db, "gdrive2")
 
-    assert "gdrive2" not in hub.names()
-    assert Settings.GDRIVE2.name in hub.names()
-
-
-def test_post_put_and_merge_to_db_resolve_alias():
-    hub = _hub_with_gdrive2()
-    extra = sekrets_db.Db()
-    extra.post(generic_model.Sekret(sekret="two"), name="bob")
-
-    hub.postToDb(generic_model.Sekret(sekret="carol"), "gdrive2", name="carol")
-    hub.putToDb(generic_model.Sekret(sekret="updated"), "gdrive2", name="alice")
-    hub.mergeToDb(extra, "gdrive2")
-
-    names = set(hub.extract("GDRIVE2").names())
-    assert names == {"alice", "bob", "carol"}
-    assert hub.extractFromDb("gdrive2", "alice")["sekret"] == "updated"
+    assert hub.names() == [Settings.GDRIVE2.name]
+    assert hub.extract("gdrive2").names() == ["alice"]

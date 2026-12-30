@@ -1,252 +1,177 @@
-"""
-Hub - Collection of GlueDb Instances
-=========================================
+"""Hubs group several GlueDb catalogs under names."""
 
-A Hub is a container for multiple GlueDb instances, allowing you to
-organize and manage related databases together.
+from __future__ import annotations
 
-Example
--------
->>> from pyswark.gluedb import hub
->>>
->>> # Create a hub
->>> hub = hub.Hub()
->>> hub.post(market_db, name='market_data')
->>> hub.post(config_db, name='config')
->>>
->>> # Extract a database from the hub
->>> market_db = hub.extract('market_data')
->>>
->>> # Consolidate all databases into one
->>> consolidated = hub.toDb()
-"""
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pyswark.core import _compat, fsspec
+from pyswark.core.models import _catalog_files as files
+from pyswark.core.models.db import Name
+from pyswark.core.models.uri import Uri
 from pyswark.gluedb import db
-from pyswark.gluedb.models import iomodel
+from pyswark.gluedb.models.iomodel import IoModel
 
 
-class IoHub( db.Db ):
+def _local_path(link: IoModel) -> Path | None:
+    if link.transport or Uri.parse(link.uri).scheme not in ("file", "pyswark"):
+        return None
+    return Path(fsspec.resolve(link.uri)[1])
+
+
+def _stamp(path: Path, live: bool) -> tuple | None:
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    # A live SQLite connection already sees other writers' changes.
+    return (stat.st_ino,) if live else (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+
+
+@dataclass
+class _Opened:
+    contents: str
+    link: IoModel | None
+    path: Path | None
+    stamp: tuple | None
+    catalog: db.Base
+
+    def is_current(self, contents: str) -> bool:
+        if self.contents != contents:
+            return False
+        if self.catalog.catalogPath is None and self.catalog._store is None:
+            return False  # someone closed it
+        return self.path is None or _stamp(self.path, self.live) == self.stamp
+
+    @property
+    def live(self) -> bool:
+        return self.catalog.catalogPath is not None
+
+
+class IoHub(db.Db):
+    """A catalog that holds only :class:`~pyswark.gluedb.models.iomodel.IoModel` links."""
+
+    allowed_models = IoModel
+
+
+class Hub(db.Db):
+    """A catalog of named catalogs, stored inline or linked by URI.
+
+    >>> hub = Hub()
+    >>> _ = hub.post(db.Db(), name="config")
+    >>> with hub.edit("config") as config:
+    ...     _ = config.put(60, name="window")
+    >>> hub.extract("config").extract("window")
+    60
     """
-    A hub containing multiple IoModel instances.
-    """
-    allowed_models = ( iomodel.IoModel, )
 
+    allowed_models = (IoModel, db.Base)
 
-class Hub( db.Db ):
-    """
-    A hub containing multiple GlueDb instances.
-    
-    Hub extends Db but uses Contents model to store references to
-    other GlueDb instances. This allows organizing multiple databases
-    together and consolidating them when needed.
-    
-    Example
-    -------
-    >>> from pyswark.gluedb import hub
-    >>> hub = hub.Hub()
-    >>> hub.post(market_db, name='market_data')
-    >>> hub.post('file:./config.db', name='config')
-    >>> 
-    >>> # Extract a database
-    >>> market_db = hub.extract('market_data')
-    >>> 
-    >>> # Consolidate all databases
-    >>> consolidated = hub.toDb()
-    """
-    allowed_models = ( iomodel.IoModel, db.Base )
-    
-    def extract( self, name ):
+    def _opened(self) -> dict[str, _Opened]:
+        cache = getattr(self, "_cache", None)
+        if cache is None:
+            cache = self._cache = {}
+        return cache
+
+    def extract_value(self, model: Any) -> db.Base:
+        if isinstance(model, IoModel):
+            path = _local_path(model)
+            kind = files.choose(path, model.format) if path and _is_catalog_link(model) else None
+            if kind in ("json", "yaml") and not model.options:
+                model = db.Db.open(path, format=kind) if path.exists() else model.read()
+            else:
+                model = model.read()
+        if not isinstance(model, db.Base):
+            raise TypeError(f"Expected type={db.Base}, got type={type(model)}")
+        return model
+
+    def _entry(self, name: Name) -> tuple[str, _Opened]:
+        key = self._key(name)
+        record = self.get(key)
+        cache = self._opened()
+        entry = cache.get(key)
+        if record is None:
+            self._release(key)
+            raise db.RecordNotFoundError(f"no catalog named {key!r} in this hub")
+        contents = record.body.contents
+        if entry is not None and entry.is_current(contents):
+            return key, entry
+        self._release(key)
+
+        model = record.to_model()
+        link = model if isinstance(model, IoModel) else None
+        path = _local_path(link) if link is not None else None
+        stamp = _stamp(path, live=False) if path is not None else None
+        catalog = self.extract_value(model)
+        catalog._storage()
+        entry = _Opened(contents, link, path, stamp, catalog)
+        if entry.live and stamp is not None:
+            entry.stamp = stamp[:1]
+        if link is None or path is not None:
+            cache[key] = entry
+        return key, entry
+
+    def _release(self, key: str) -> None:
+        entry = self._opened().pop(key, None)
+        if entry is not None:
+            entry.catalog.close()
+
+    def extract(self, name: Name) -> db.Base:
+        """Return the catalog called *name*.
+
+        The hub reuses opened catalogs and reloads a file that changed. Use
+        :meth:`edit` to change a catalog.
         """
-        Extract a database from the hub by name.
-        
-        This method retrieves the record and extracts its data. If the record
-        points to a URI, the data will be loaded from that URI. If the record
-        contains inline data, it will be returned directly.
+        return self._entry(name)[1].catalog
+
+    @contextmanager
+    def edit(self, name: Name) -> Iterator[db.Base]:
+        """Change the catalog called *name* and save it once on success.
+
+        An error inside the block discards the changes.
         """
-        gluedb = super().extract( name )
+        key, entry = self._entry(name)
+        with entry.catalog.transaction():
+            yield entry.catalog
+            if entry.link is None:
+                entry.contents = self.put(entry.catalog, name=key).body.contents
+            elif not entry.live:
+                entry.link.write(entry.catalog, overwrite=True)
+        if entry.path is not None:
+            entry.stamp = _stamp(entry.path, entry.live)
 
-        if not isinstance( gluedb, db.Base ):
-            raise TypeError( f"Expected type={ db.Base }, got type={ type(gluedb) }" )
-        
-        return gluedb
+    def write(self, data: db.Base, name: Name, *, overwrite: bool = False) -> None:
+        """Write the catalog *data* to the file linked by *name*."""
+        if not isinstance(data, db.Base):
+            raise TypeError(f"Expected type={db.Base}, got type={type(data)}")
+        super().write(data, name, overwrite=overwrite)
+        self._release(self._key(name))
 
-    def load( self, data, name ):
-        """
-        Load a database into the hub by name.
-        
-        This method stores the database in the hub under the given name.
-        """
-        if not isinstance( data, db.Base ):
-            raise TypeError( f"Expected type={ db.Base }, got type={ type(data) }" )
-
-        return super().load( data, name )
-
-    def getFromDb( self, dbName, name ):
-        """
-        Get a record from the underlying GlueDb without persisting anything.
-        """
-        _, target_db = self._get_db_and_contents( dbName )
-        return target_db.get( name )
-
-    def postToDb( self, obj, dbName, name=None, overwrite=True ):
-        """
-        Post an entry to the underlying GlueDb and overwrite it to the URI it points to.
-
-        Uses .acquire() and .extract() to get the Db for the given dbName, posts
-        the object to that Db, then persists the modified Db back to its URI
-        (e.g. the file the gluedb object points to).
-
-        Parameters
-        ----------
-        obj : Any
-            Object to post (e.g. dict, BaseModel, or URI string).
-        dbName : str
-            Name of the database in the hub to post to.
-        name : str, optional
-            Record name for the new entry. If None, taken from obj.name or obj[ 'name' ] when possible.
-        overwrite : bool, optional
-            If True (default), allow overwriting the target URI when persisting. Pass False to forbid overwrite.
-
-        Returns
-        -------
-        Record or None
-            The posted record from the target Db, or None.
-
-        Example
-        -------
-        >>> hub.postToDb(collection.Dict({'x': 1}), 'db_1', name='new_entry')
-        """
-        contents, target_db = self._get_db_and_contents( dbName )
-
-        entry_name = name
-        if entry_name is None:
-            entry_name = getattr( obj, 'name', None )
-        if entry_name is None and isinstance( obj, dict ):
-            entry_name = obj.get( 'name' )
-        if entry_name is None:
-            raise ValueError( "postToDb requires name= or obj with .name / obj[ 'name' ]" )
-        target_db.post( obj, name=entry_name )
-        self._persist_db( contents, target_db, dbName, overwrite=overwrite )
-        return target_db.get( entry_name )
-
-    def putToDb( self, obj, dbName, name=None, overwrite=True ):
-        """
-        Put (upsert) an entry into the underlying GlueDb and persist it.
-
-        This mirrors GlueDb.put: if a record with the given name exists it is
-        updated, otherwise it is created. After the operation the modified Db
-        is written back to the URI it points to.
-        """
-        contents, target_db = self._get_db_and_contents( dbName )
-
-        entry_name = name
-        if entry_name is None:
-            entry_name = getattr( obj, 'name', None )
-        if entry_name is None and isinstance( obj, dict ):
-            entry_name = obj.get( 'name' )
-        if entry_name is None:
-            raise ValueError( "putToDb requires name= or obj with .name / obj[ 'name' ]" )
-
-        target_db.put( obj, name=entry_name )
-        self._persist_db( contents, target_db, dbName, overwrite=overwrite )
-        return target_db.get( entry_name )
-
-    def mergeToDb( self, otherDb, dbName, overwrite=True ):
-        """
-        Merge another GlueDb into a database in the hub and persist it.
-
-        Parameters
-        ----------
-        otherDb : Db
-            Another GlueDb instance whose records will be merged into the
-            target database.
-        dbName : str
-            Name of the database in the hub to merge into.
-        overwrite : bool, optional
-            If True (default), allow overwriting the target URI when persisting.
-
-        Returns
-        -------
-        Db
-            The merged target GlueDb.
-        """
-        if not isinstance( otherDb, db.Base ):
-            raise TypeError( f"mergeToDb expects otherDb to be a GlueDb, got {type(otherDb)}" )
-
-        contents, target_db = self._get_db_and_contents( dbName )
-        target_db.merge( otherDb )
-        self._persist_db( contents, target_db, dbName, overwrite=overwrite )
-        return target_db
-
-    def deleteFromDb( self, dbName, name, overwrite=True ):
-        """
-        Delete an entry from the underlying GlueDb and persist the change.
-        """
-        contents, target_db = self._get_db_and_contents( dbName )
-        success = target_db.delete( name )
-        if success:
-            self._persist_db( contents, target_db, dbName, overwrite=overwrite )
-        return success
-
-    def extractFromDb( self, dbName, name ):
-        """
-        Extract data from a record in the underlying GlueDb.
-        """
-        _, target_db = self._get_db_and_contents( dbName )
-        return target_db.extract( name )
-
-    def acquireFromDb( self, dbName, name ):
-        """
-        Acquire the low-level handler for a record in the underlying GlueDb.
-        """
-        _, target_db = self._get_db_and_contents( dbName )
-        return target_db.acquire( name )
-
-    def _persist_db( self, contents, target_db, dbName, overwrite=True ):
-        """Write a mutated GlueDb back into the hub or its URI."""
-        if isinstance( contents, db.Base ):
-            self.put( target_db, name=dbName )
-            return
-        if hasattr( contents, 'load' ) and target_db.catalogPath is None:
-            contents.load( target_db, overwrite=overwrite )
-
-    def _get_db_and_contents( self, dbName ):
-        """
-        Internal helper to resolve a hub entry to its underlying GlueDb
-        instance and the original contents object (IoModel or Db).
-        """
-        contents = self.acquire( dbName )
-
-        if isinstance( contents, db.Base ):
-            target_db = contents
-        else:
-            target_db = contents.extract()
-
-        if not isinstance( target_db, db.Base ):
-            raise TypeError( f"Expected Db from hub entry {dbName!r}, got {type(target_db)}" )
-
-        return contents, target_db
-
-    def toDb( self ):
-        """
-        Consolidate all databases in the hub into a single GlueDb.
-        
-        This merges all databases stored in the hub into one database.
-        Useful for flattening the hub structure.
-        
-        Returns
-        -------
-        Db
-            A new GlueDb instance containing all records from all databases.
-        
-        Example
-        -------
-        >>> consolidated = hub.toDb()
-        >>> print(consolidated.names())  # All names from all databases
-        """
-        
+    def combined(self) -> db.Db:
+        """Return a new catalog holding the records of every catalog in the hub."""
         new = db.Db()
         for name in self.names():
-            other = self.extract( name )
-            new.merge( other )
-        
+            new.merge(self.extract(name))
         return new
+
+    def close(self) -> None:
+        """Release this hub and every catalog it opened."""
+        for key in list(self._opened()):
+            self._release(key)
+        super().close()
+
+    toDb = _compat.forward("combined", "toDb")
+
+
+def _is_catalog_link(link: IoModel) -> bool:
+    if not link.format:
+        return True
+    try:
+        files.choose(Path(link.uri), link.format)
+    except ValueError:
+        return False
+    return True

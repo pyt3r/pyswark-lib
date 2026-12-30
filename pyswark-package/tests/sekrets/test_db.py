@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 from pyswark.sekrets import api
 from pyswark.sekrets.models import generic
 
@@ -36,7 +37,7 @@ def test_post_string_fallback_stores_generic_sekret(payload, name, sekret):
     db.post(payload, name=name)
 
     assert db.extract(name)["sekret"] == sekret
-    assert isinstance(db.acquire(name), generic.Sekret)
+    assert isinstance(db.get_model(name), generic.Sekret)
 
 
 def test_post_multi_item_list_string_is_rejected():
@@ -60,16 +61,16 @@ def test_post_unparseable_string_is_rejected():
 def test_post_dict_missing_sekret_field_is_rejected():
     db = api.Db()
 
-    with pytest.raises(TypeError, match="cannot store"):
+    with pytest.raises(ValidationError, match="sekret"):
         db.post({"nope": 1}, name="nope")
 
     assert db.names() == []
 
 
-def test_yaml_mapping_name_overrides_explicit_name():
+def test_explicit_name_overrides_yaml_mapping_name():
     db = api.Db()
 
-    db.post("name: yamlsek\nsekret: y\n", name="ignored")
+    db.post("name: yamlsek\nsekret: y\n", name="given")
 
-    assert db.names() == ["yamlsek"]
-    assert db.extract("yamlsek")["sekret"] == "y"
+    assert db.names() == ["given"]
+    assert db.extract("given")["sekret"] == "y"

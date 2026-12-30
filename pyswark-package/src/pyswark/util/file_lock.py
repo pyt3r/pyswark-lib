@@ -93,7 +93,7 @@ def catalogLock( catalogPath: Path | str ) -> FileLock:
 
     Lock file lives in a sibling ``.pyswark-locks/`` directory so the catalog's
     own directory is unchanged. Hidden ``.pyswark-locks/`` entries are skipped
-    by :meth:`pyswark.gluedb.container.base.Base.getDirNames`.
+    by containers when they check their contents.
     """
     catalog = Path( catalogPath )
     lock_dir  = catalog.parent / LOCK_DIRNAME
@@ -128,7 +128,7 @@ def atomicWrite( data, uri: Path | str, datahandler: str | None = None, *, forma
         if found is None:
             raise ValueError( f"no format found for {str( target )!r}; pass format=" )
         format = found.name
-    # Hidden prefix (".") so BaseContainer.getDirNames skips it; suffix preserved
+    # Hidden prefix (".") so containers skip it; suffix preserved
     # for human readability (handler is passed explicitly above).
     tmp = target.parent / f".{target.stem}.{os.getpid()}.{threading.get_ident()}.tmp{target.suffix}"
     try:

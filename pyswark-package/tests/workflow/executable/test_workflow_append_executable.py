@@ -3,8 +3,8 @@ from typing import Any
 
 from pyswark.lib.pydantic import base
 from pyswark.util.execution import ExecutionStatus
-from pyswark.workflow.container import builder
 from pyswark.workflow.container.patch import upgradeWorkflowContainer
+from pyswark.workflow.container.workflow import WorkflowContainer
 from pyswark.workflow.executable.executable import Executable
 from pyswark.workflow.step import Step
 from pyswark.workflow.step.model import StepModel
@@ -58,11 +58,11 @@ def _workflow_b() -> Workflow:
 
 
 def _build_container(parent: Path, workflow_obj: Workflow) -> Path:
-    workflow = builder.Workflow(path=parent / "append-test.gluedbc")
-    workflow.postInput("a.pjson", InputV(key="a", v=7))
-    workflow.postOutput("mid.pjson")
-    workflow.postOutput("final.pjson")
-    workflow.postWorkflow(workflow_obj)
+    workflow = WorkflowContainer.create(parent / "append-test.gluedbc")
+    workflow.add_input("a.pjson", InputV(key="a", v=7))
+    workflow.add_output("mid.pjson")
+    workflow.add_output("final.pjson")
+    workflow.set_workflow(workflow_obj)
     return workflow.path
 
 
@@ -98,5 +98,5 @@ def test_upgrade_container_extends_frames_and_runs_appended_workflow(tmp_path):
     exe.run()
 
     assert len(exe.getWorkflow().steps) == 2
-    assert set(exe.getFramesContainer().getNames()) == {"0", "1"}
+    assert set(exe.getFramesContainer().names()) == {"0", "1"}
     assert exe.getStateContainer().outputs.extract("final").d == 107

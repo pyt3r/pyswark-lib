@@ -7,13 +7,12 @@ creation and lookup do not need to be reimplemented by workflow runtime code.
 """
 
 from concurrent.futures import wait
-from pathlib import Path
 
 import pandas
 
-from pyswark.gluedb import hub
 from pyswark.gluedb.container.simple import SimpleContainer
 from pyswark.util.execution import ExecutionStatus
+from pyswark.workflow.step.model import DEFAULT_STATE_SLOT_EXTENSION
 from pyswark.workflow.executable.execution_details import (
     DETAILS_FILENAME,
     is_complete_from_details,
@@ -25,25 +24,31 @@ from pyswark.workflow.executable.execution_details import (
 class FramesContainer( SimpleContainer ):
     """Container for workflow frames persisted as ``<index>.pjson`` slots."""
 
-    path  : Path
-    ioHub : hub.IoHub | None = None
+    _OVERWRITE = True
+
+    def ensure_frame_slots( self, workflow ) -> None:
+        """Add a slot for each step of *workflow* that has none."""
+        steps = getattr( workflow, "steps", None ) or []
+        self._ensure( f"{i}.{DEFAULT_STATE_SLOT_EXTENSION}" for i in range( len( steps )))
 
     def getSortedFrameNames( self ):
-        return sorted( self.getNames(), key=lambda n: int( float( n )))
+        return sorted( self.names(), key=lambda n: int( float( n )))
 
     def extract( self, i ):
-        i = self._getString( i )
-        return super().extract( i )
+        return super().extract( self._getString( i ))
 
     def post( self, obj, name ):
-        name = self._getString( name )
-        if name not in self.getNames():
-            raise ValueError( f"{name=} write handler not specified in container={self.path}" )
+        super().post( obj, self._getString( name ))
 
-        ioModel = self.ioHub.acquire( name )
-        ioModel.uriWrite = self.path / ioModel.uri
-        ioModel.load( obj, overwrite=True )
-        
+    def slot_path( self, name ):
+        return super().slot_path( self._getString( name ))
+
+    def __contains__( self, name ):
+        try:
+            return super().__contains__( self._getString( name ))
+        except ( TypeError, ValueError ):
+            return False
+
     def postFrame( self, frame ):
         self.post( frame, name=frame.i )
 
@@ -59,11 +64,7 @@ class FramesContainer( SimpleContainer ):
         return [ n for n in self.getSortedFrameNames() if self._hasFrameArtifact( n ) ]
 
     def _hasFrameArtifact( self, name ):
-        return self._frameArtifactPath( name ).exists()
-
-    def _frameArtifactPath( self, name ):
-        ioModel = self.ioHub.acquire( name )
-        return self.path / ioModel.uri
+        return self.slot_path( name ).exists()
 
     def getSucceededNames( self ):
         """Attempted frame slots whose persisted record is ``SUCCESS``."""

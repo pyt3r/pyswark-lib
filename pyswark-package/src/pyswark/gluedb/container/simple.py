@@ -1,20 +1,17 @@
-"""
-Simple GlueDb container implementation.
+"""A flat container with one file per slot."""
 
-`SimpleContainer` is the leaf container abstraction for named objects persisted
-within a single directory. Names are resolved through `IoHub`, and read/write
-operations are mapped onto concrete filesystem paths under `path`.
-"""
+from __future__ import annotations
 
-from pathlib import Path
+from collections.abc import Iterable
+from typing import Any
 
-from pyswark.gluedb import hub
-from pyswark.gluedb.container.base import BaseContainer
+from pyswark.gluedb.container.base import BaseContainer, _stem
 
 
-class SimpleContainer( BaseContainer ):
-    """
-    Virtual container service for managing a filesystem with structure:
+class SimpleContainer(BaseContainer):
+    """A directory of named files, listed in ``<name>.db``.
+
+    .. code-block:: text
 
         path/
         ├── container.db
@@ -22,21 +19,32 @@ class SimpleContainer( BaseContainer ):
         └── ...
     """
 
-    path  : Path
-    ioHub : hub.IoHub | None = None
+    _OVERWRITE = False
 
-    def getNames( self ):
+    def add_slot(self, filename: str, obj: Any = None, **settings: Any) -> str:
+        """Add a slot stored in *filename* and return its name.
+
+        The name is the part of *filename* before the first dot. *obj*, when
+        given, is stored right away. *settings* are
+        :class:`~pyswark.gluedb.models.iomodel.IoModel` fields such as ``format``.
+        """
+        self._register({filename: settings})
+        name = _stem(filename)
+        if obj is not None:
+            self.post(obj, name)
+        return name
+
+    def add_slots(self, filenames: Iterable[str], **settings: Any) -> None:
+        """Add several empty slots in one transaction."""
+        self._register({filename: settings for filename in filenames})
+
+    def names(self) -> list[str]:
         return self.ioHub.names()
-        
-    def extract( self, name ):
-        ioModel = self.ioHub.acquire( name )
-        ioModel.uri = self.path / ioModel.uri
-        return ioModel.extract()
 
-    def post( self, obj, name ):
-        if name not in self.getNames():
-            raise ValueError( f'{name=} write handler not specified in container={self.path}' )
+    def extract(self, name: str) -> Any:
+        return self._link(name).read()
 
-        ioModel = self.ioHub.acquire( name )
-        ioModel.uriWrite = self.path / ioModel.uri
-        ioModel.load( obj )
+    def post(self, obj: Any, name: str) -> None:
+        if name not in self:
+            raise ValueError(f"{name=} write handler not specified in container={self.path}")
+        self._link(name).write(obj, overwrite=self._OVERWRITE or None)
